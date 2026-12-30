@@ -67,7 +67,7 @@ The map follows your open Claude Code sessions. When an agent touches a file, th
 
 Drag the dot on a file to an agent to load it, or cut the thread to hide it.
 
-The pot shows who is working and with which model. Its logo is whoever is there: Claude, or Gemini or ChatGPT that you started in that folder, or both side by side. In a folder that is not on the map they get a pot of their own. Commands Claude left running in the background are counted on the pot too.
+The pot shows who is working and with which model. Its logo is whoever is there: Claude, or Gemini (CLI or Antigravity desktop) or ChatGPT that you started in that folder, or both side by side. In a folder that is not on the map they get a pot of their own. Commands Claude left running in the background are counted on the pot too.
 
 Switch the map to **Computer** to see where Claude is right now: files, Terminal and apps on one side, websites like X, YouTube, GitHub or Gemini on the other. The place it is using lights up. Click a place to see its last actions. It covers the last 24 hours of your Claude Code sessions. You see site names, file names, search words and Claude's own short notes, never full addresses or commands.
 
@@ -93,6 +93,16 @@ You need [Codex CLI](https://github.com/openai/codex) for ChatGPT, and Antigravi
 
 <img src="docs/handoff.webp" width="100%" alt="Hand off window: Gemini is selected, with the list of files that go along and the automatic setting">
 
+### Swarm mode
+
+Set one goal and run up to 24 agents in rounds (parallel or sequential) until the goal is met or you stop them.
+
+- Pick an engine and model per agent: Claude, Gemini (via Antigravity, including Claude models exposed by Antigravity), or ChatGPT (via Codex)
+- Assign optional roles, run each agent on its own Git branch, and steer upcoming rounds with notes
+- Agents coordinate through a shared board (with common secret patterns masked out) while live tool actions stream in the feed
+- Add or remove agents mid-run, or restart a finished swarm with the same team
+- **Automatic rate-limit handoff:** if one engine hits a rate limit mid-round, Clue hands that agent off to another installed engine and keeps the swarm moving
+
 ### Edit files where they live
 
 Click a paragraph and write. Nothing is imported or copied into a database. Type `[[` to link to another file. Move a file and the links to it are updated. Go back to an older version from History.
@@ -116,8 +126,10 @@ Your Claude chats and Code sessions in one list. Search, archive, move a session
 - Open one agent's own map: its Markdown files, code, terminal, websites and apps from the last 24 hours, with filters and a history for each
 - See what Claude does to a file: a pencil writes, an eraser erases, with the number of lines
 - Give agents, folders and files their own icons
-- Light and dark theme. Clue follows your system, or the theme you pick on the Overview page
-- English and Turkish. Clue follows your system language, or the one you pick on the Overview page
+- Light and dark theme, language, map style and shortcuts in the Settings page
+- Command palette (<kbd>⌘</kbd> <kbd>K</kbd>) to jump between files, agents, pages and actions
+- Saved Clue chats and image attachments, Short answer mode, and an in-app Update button
+- English and Turkish. Clue follows your system language, or the one you pick on the Overview or Settings page
 
 ## Usage
 
@@ -158,17 +170,19 @@ This builds `Clue.app` into `~/Applications` and puts a shortcut on your Desktop
 
 ### Shortcuts
 
-In the browser on Linux and Windows, use <kbd>Ctrl</kbd> instead of <kbd>⌘</kbd>. Overview / Map, the sidebar and Ask Claude have shortcuts in the Mac app only.
+In the browser on Linux and Windows, use <kbd>Ctrl</kbd> instead of <kbd>⌘</kbd> (and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd> for the sidebar).
 
 | Keys | Action |
 |---|---|
-| <kbd>⌘</kbd> <kbd>K</kbd> | Search or go to a file |
+| <kbd>⌘</kbd> <kbd>K</kbd> | Command palette (files, agents, pages, actions) |
 | <kbd>⌘</kbd> <kbd>N</kbd> | New file |
-| <kbd>⌘</kbd> <kbd>1</kbd> / <kbd>⌘</kbd> <kbd>2</kbd> | Overview / Map |
+| <kbd>⌘</kbd> <kbd>S</kbd> | Save current file |
+| <kbd>⌘</kbd> <kbd>1</kbd> – <kbd>⌘</kbd> <kbd>5</kbd> | Overview / Map / Usage / Background / Settings |
 | <kbd>⌘</kbd> <kbd>[</kbd> / <kbd>⌘</kbd> <kbd>]</kbd> | Back / Forward |
 | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>S</kbd> | Show or hide the sidebar |
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | Ask Claude |
 | <kbd>⌃</kbd> <kbd>`</kbd> | Show or hide the terminal |
+| <kbd>⌘</kbd> <kbd>B</kbd> / <kbd>I</kbd> / <kbd>E</kbd>, <kbd>Tab</kbd> | Bold, italic, inline code, indent in editor |
 | <kbd>?</kbd> | List the shortcuts, outside a text field |
 
 ## How it works

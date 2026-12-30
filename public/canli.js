@@ -6,6 +6,7 @@ import { sohbetYap } from './sohbet.js';
 import { devir, devirAc, devirDinle, kisa, motorAdi, sinirYazi } from './devir.js';
 import { stil } from './stiller/index.js';
 import { stilKazan, gezginYap, gezginler, suslerCiz } from './stilli.js';
+import { ayar } from './ayarlar.js';
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (t, o = {}) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(o)) e.setAttribute(k, v); return e; };
 const az = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -14,8 +15,9 @@ const taban = (d) => d.rel.split('/').at(-1).replace(/\.md$/, '');
 
 // tuvalin hafızası: sayfalar arasında gezince ve uygulama kapanınca kalır
 const kayit = (() => { try { return JSON.parse(localStorage.getItem('defter.canli')) || {}; } catch { return {}; } })();
-const K = { konum: kayit.konum || {}, ajan: kayit.ajan || null, serbest: kayit.serbest || [], acik: new Set(kayit.acik || []) };
-const sakla = () => { try { localStorage.setItem('defter.canli', JSON.stringify({ ...K, acik: [...K.acik] })); } catch {} };
+// pyer: elle taşınan sohbet pencereleri (ajan -> [sol, üst]), tepsiYer: elle taşınan sol liste, tepsiDar: liste daraltılmış mı
+const K = { konum: kayit.konum || {}, ajan: kayit.ajan || null, serbest: kayit.serbest || [], acik: new Set(kayit.acik || []), pyer: kayit.pyer || {}, pacik: new Set(kayit.pacik || []), tepsiYer: kayit.tepsiYer || null, tepsiDar: !!kayit.tepsiDar };
+const sakla = () => { try { localStorage.setItem('defter.canli', JSON.stringify({ ...K, acik: [...K.acik], pacik: [...K.pacik], tepsiKapali: [...tepsiKapali] })); } catch {} };
 const pencereler = new Map();     // ajan -> { kap, s }
 const isler = new Map();          // araç kimliği -> { alan, uclar, t0 }
 const hal = new Map();            // ajan -> { yazi, zaman, oturumlar: Map(id -> zaman) }
@@ -45,6 +47,10 @@ export function calisanOlay({ alanlar, disarda = [] }) {
 }
 const gecici = new Map();         // `ajan>yol` -> bitiş: ipi olmayan ama okunan dosya
 let sahne = null; const hepsiAcik = new Set();
+const tepsiKapali = new Set(kayit.tepsiKapali || []);   // sol tepsi: sohbet listesi kapalı ajanlar
+
+// Ayarlar sayfasından: taşınan liste ve pencereler kendi yerlerine döner
+export function panelYerSifirla() { K.pyer = {}; K.tepsiYer = null; sakla(); sahne?.panelKoy(); }
 
 export function motorVer(alan, motor, token) {
   const x = halAl(alan); x.motor = motor;
@@ -63,7 +69,9 @@ export function canliOlay(o, ctx) {
   if (o.e === 'basla') {
     const f = o.yollar.map(ctx.dosya).filter(Boolean), y = o.yollar[0]?.split('/').at(-1).replace(/\.md$/, '');
     x.yazi = y ? cevir(o.ey?.ne === 'sil' ? 'erasingFile' : o.yaz ? 'writingFile' : 'readingFile', { file: y }) : o.ne || ({ Bash: cevir('runningCommand'), WebSearch: cevir('searchingWeb'), Grep: cevir('searchingInFiles'), Glob: cevir('lookingForFile') }[o.ad] || o.ad.replace(/^mcp__.*?__/, ''));
-    isler.set(o.id, { alan: o.alan, yollar: f.map((d) => d.yol), yaz: o.yaz, ey: o.ey, t0: performance.now() });
+    // Haritada olmayan dosyada (kod gibi) simge ajanın üstünde görünür
+    const yollar = f.map((d) => d.yol), ustte = yollar.length ? yollar : o.yollar.length || (o.ey && o.ey.ne !== 'oku') ? ['a:' + o.alan] : [];
+    isler.set(o.id, { alan: o.alan, yollar, ustte, yaz: o.yaz, ey: o.ey, t0: performance.now() });
     if (isler.size > 200) isler.delete(isler.keys().next().value);
   }
   sahne?.olay(o);
@@ -77,7 +85,8 @@ export function canliHarita(tuval, ctx) {
   const kes = h('button.kes', { hidden: true });
   dunya.append(ipler, kes); doldur(tuval, h('div.canli', dunya, ust, tepsi, rafta));
   const kok = tuval.firstChild;
-  let N = new Map(), E = new Map(), G = { x: 0, y: 0, o: 1 }, kesIp = null, kesZ, seciliKart = null, canliMi = true;
+  let N = new Map(), E = new Map(), G = { x: 0, y: 0, o: 1 }, kesIp = null, kesZ, seciliKart = null, canliMi = true, gezZ = null;
+  const tliste = h('div.tliste'), tbas = h('button.tbas', { title: cevir('dragOrClick') }); tepsi.append(tbas, tliste);
 
   // ---- veriden düğüm ve ip ----
   function kur() {
@@ -248,10 +257,31 @@ export function canliHarita(tuval, ctx) {
   kok.addEventListener('wheel', (o) => {
     if (o.target.closest('.kpencere,.tepsi,.raf,.dkart')) return; o.preventDefault();
     if (o.ctrlKey || o.metaKey) { const r = kok.getBoundingClientRect(), x = o.clientX - r.left, y = o.clientY - r.top, y_ = Math.max(.25, Math.min(2, G.o * Math.exp(-o.deltaY * .01))); G.x = x - ((x - G.x) * y_) / G.o; G.y = y - ((y - G.y) * y_) / G.o; G.o = y_; } else { G.x -= o.deltaX; G.y -= o.deltaY; }
-    gorunum();
+    gezBasla(); gezBitir(); gorunum();
   }, { passive: false });
   const izle = (is, son) => { const b = (o) => { removeEventListener('pointermove', is); removeEventListener('pointerup', b); removeEventListener('pointercancel', b); son(o); }; addEventListener('pointermove', is); addEventListener('pointerup', b); addEventListener('pointercancel', b); };
-  kok.addEventListener('pointerdown', (o) => { if (o.target !== kok && o.target !== dunya && o.target !== ipler) return; kartKapat(); const x = o.clientX - G.x, y = o.clientY - G.y; kok.classList.add('tutuyor'); izle((q) => { G.x = q.clientX - x; G.y = q.clientY - y; gorunum(); }, () => kok.classList.remove('tutuyor')); });
+  kok.addEventListener('pointerdown', (o) => { if (o.target !== kok && o.target !== dunya && o.target !== ipler) return; kartKapat(); const x = o.clientX - G.x, y = o.clientY - G.y; kok.classList.add('tutuyor'); izle((q) => { if (Math.hypot(q.clientX - o.clientX, q.clientY - o.clientY) > 4) gezBasla(); G.x = q.clientX - x; G.y = q.clientY - y; gorunum(); }, () => { kok.classList.remove('tutuyor'); gezBitir(); }); });
+  // Haritada gezerken liste ve sohbet pencereleri küçülür, gezme bitince geri açılır (Ayarlar'dan kapatılabilir)
+  function gezBasla() { if (!ayar('gezinceKucult')) return; clearTimeout(gezZ); gezZ = null; if (kok.contains(document.activeElement) && document.activeElement.closest('.tepsi,.kpencere')) return; kok.classList.add('geziyor'); }
+  function gezBitir() { if (!kok.classList.contains('geziyor')) return; clearTimeout(gezZ); gezZ = setTimeout(() => kok.classList.remove('geziyor'), 450); }
+
+  // ---- liste ve pencereleri elle taşı ----
+  const sinirla = (e, l, t) => [Math.max(8, Math.min(kok.clientWidth - e.offsetWidth - 8, l)), Math.max(8, Math.min(kok.clientHeight - Math.min(e.offsetHeight, 40) - 8, t))];
+  function tepsiKoy() {
+    if (!K.tepsiYer) { tepsi.style.left = tepsi.style.top = tepsi.style.maxHeight = ''; return; }
+    const [l, t] = sinirla(tepsi, ...K.tepsiYer); tepsi.style.left = l + 'px'; tepsi.style.top = t + 'px'; tepsi.style.maxHeight = `calc(100% - ${t + 12}px)`;
+  }
+  // Basıp çekince taşır, kımıldamadan bırakınca tik() çalışır
+  function tasi(o, e, yaz, tik) {
+    if (o.button) return; o.preventDefault(); const fx = o.clientX - e.offsetLeft, fy = o.clientY - e.offsetTop; let oynadi = false;
+    izle((q) => {
+      if (!oynadi && Math.hypot(q.clientX - o.clientX, q.clientY - o.clientY) < 4) return; oynadi = true; e.classList.add('tasiniyor');
+      const [l, t] = sinirla(e, q.clientX - fx, q.clientY - fy); e.style.left = l + 'px'; e.style.top = t + 'px'; yaz([l, t]);
+    }, () => { e.classList.remove('tasiniyor'); if (oynadi) sakla(); else tik?.(); });
+  }
+  tbas.addEventListener('pointerdown', (o) => tasi(o, tepsi, (y) => { K.tepsiYer = y; tepsi.style.maxHeight = `calc(100% - ${y[1] + 12}px)`; }, tepsiDaralt));
+  tbas.addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); tepsiDaralt(); } });
+  function tepsiDaralt() { K.tepsiDar = !K.tepsiDar; sakla(); tepsiCiz(); }
 
   // ---- düğümü taşı ----
   const rafAlti = (o) => document.elementsFromPoint(o.clientX, o.clientY).map((e) => e.closest('.rafhedef:not(:disabled)')).find(Boolean);
@@ -324,19 +354,22 @@ export function canliHarita(tuval, ctx) {
   }
 
   // ---- küçük sohbet pencereleri ----
-  function sohbetAc(a, oturum) {
+  function sohbetAc(a, oturum, odaksiz = false) {
     let p = pencereler.get(a);
-    if (p && oturum) { p.s.kapat(); p.kap.remove(); pencereler.delete(a); p = null; }
+    if (p && oturum) { p.kapali = false; K.pacik.add(a); sakla(); if (!p.kap.isConnected) kok.append(p.kap); pencereKoy(); p.s.devam({ alan: a, cli: oturum.id, baslik: oturum.baslik }); return; }
     if (!p) {
       const kap = h('div.kpencere', { role: 'dialog', 'aria-label': cevir('chatOf', { agent: ctx.alan(a).ad }) });
-      p = { kap, kapali: false, s: sohbetYap(kap, ctx, { sabit: a, oturum: oturum?.id, baslik: oturum?.baslik, kapat: () => { p.kapali = true; kap.remove(); } }) };
+      p = { kap, kapali: false, s: sohbetYap(kap, ctx, { sabit: a, oturum: oturum?.id, baslik: oturum?.baslik, kapat: () => { p.kapali = true; K.pacik.delete(a); sakla(); kap.remove(); } }) };
       pencereler.set(a, p);
-    } else if (!p.kapali && p.kap.isConnected) { p.kapali = true; p.kap.remove(); return; }
-    p.kapali = false; kok.append(p.kap); pencereKoy(); p.s.odak();
+      // Başlıktan tutup taşınır, bırakılan yerde kalır
+      kap.addEventListener('pointerdown', (o) => { if (o.target.closest('header') && !o.target.closest('button,select,input,textarea,a,[role=button]')) tasi(o, kap, (y) => { K.pyer[a] = y; }); });
+    } else if (!p.kapali && p.kap.isConnected) { p.kapali = true; K.pacik.delete(a); sakla(); p.kap.remove(); return; }
+    p.kapali = false; K.pacik.add(a); sakla(); kok.append(p.kap); pencereKoy(); if (!odaksiz) p.s.odak();
   }
   function pencereKoy() {
     for (const [a, p] of pencereler) {
       const n = N.get('a:' + a); if (!n || p.kapali || !p.kap.isConnected) continue;
+      if (K.pyer[a]) { const [l, t] = sinirla(p.kap, ...K.pyer[a]); p.kap.style.left = l + 'px'; p.kap.style.top = t + 'px'; continue; }
       // iplerini en az kapatan yeri seç
       const x = n.x * G.o + G.x, y = n.y * G.o + G.y, w = p.kap.offsetWidth, b = p.kap.offsetHeight, r = 60 * G.o, W = kok.clientWidth, H = kok.clientHeight, sol = tepsi.offsetWidth + 24;
       const bagli = [...N.values()].filter((m) => m.tur === 'ajan' || m.ajanlar.has(a) || m.yakin === a).map((m) => [m.x * G.o + G.x, m.y * G.o + G.y, (m.tur === 'ajan' ? 60 : GEN / 2) * G.o, (m.tur === 'ajan' ? 85 : BOY / 2) * G.o, m.tur === 'ajan' ? 9 : 1]);
@@ -397,7 +430,7 @@ export function canliHarita(tuval, ctx) {
     const s = Date.now(), dolu = new Set();
     for (const [p, v] of eylemler) {
       if (v.bitis && v.bitis <= s) { v.e.remove(); eylemler.delete(p); continue; }
-      const n = N.get('d:' + p) || [...N.values()].find((m) => m.tur === 'grup' && m.l.some((d) => d.yol === p));
+      const n = N.get('d:' + p) || N.get(p) || [...N.values()].find((m) => m.tur === 'grup' && m.l.some((d) => d.yol === p));
       if (!n || dolu.has(n)) { v.e.remove(); continue; }
       dolu.add(n); if (v.e.parentNode !== n.e) n.e.append(v.e);
       const a = N.get('a:' + ([...n.ajanlar][0] || n.yakin)); v.e.classList.toggle('alta', !!a && n.y > a.y);
@@ -407,7 +440,7 @@ export function canliHarita(tuval, ctx) {
   const sirada = new Map();     // yol -> sıradakinin başlayabileceği an
   function eylemGoster(i) {
     if (!i.ey) return;
-    for (const p of i.yollar) {
+    for (const p of i.ustte) {
       const bekle = Math.max(0, (sirada.get(p) || 0) - Date.now()); if (bekle > 9e3) continue;
       sirada.set(p, Date.now() + bekle + (i.ey.ne === 'oku' ? 700 : 2400));
       if (bekle) setTimeout(() => { if (canliMi) eylemKoy(p, i); }, bekle); else eylemKoy(p, i);
@@ -423,7 +456,7 @@ export function canliHarita(tuval, ctx) {
   // Çoğu yazma bir anda biter, göz görebilsin diye simge biraz kalır
   function eylemBitir(i) {
     i.bitti = true;
-    for (const p of i.yollar) { const v = eylemler.get(p); if (v?.i === i) { v.bitis = Math.max(Date.now() + 900, v.t0 + (i.ey.ne === 'oku' ? 2200 : 4200)); setTimeout(() => { if (canliMi) eylemCiz(); }, v.bitis - Date.now() + 20); } }
+    for (const p of i.ustte) { const v = eylemler.get(p); if (v?.i === i) { v.bitis = Math.max(Date.now() + 900, v.t0 + (i.ey.ne === 'oku' ? 2200 : 4200)); setTimeout(() => { if (canliMi) eylemCiz(); }, v.bitis - Date.now() + 20); } }
   }
   function olay(o) {
     halCiz();
@@ -442,17 +475,23 @@ export function canliHarita(tuval, ctx) {
   // ---- sol tepsi ----
   function tepsiCiz() {
     if (tepsi.matches(':hover') && tepsi.tutuyor) return;
-    const simdi = Date.now();
-    doldur(tepsi, ayriAjan().map((m) => h('div.tajan', h('div.tsat', h('button.tad.dis', { title: cevir('outsideAgent', { name: motorAdi(m.motor) }), onclick: () => odakla(m.k) }, motorIkon(m.motor), h('span.n', disAdi(m, ctx)), h('span.canlinokta' + (m.durum === 'calisiyor' ? '.yanik' : '')))))), ctx.ajanlar().map((a) => {
-      const var_ = K.ajan.includes(a.id), x = halAl(a.id);
+    const simdi = Date.now(), canliSay = ctx.ajanlar().filter((a) => isteMi(halAl(a.id))).length + ayriAjan().filter((m) => m.durum === 'calisiyor').length;
+    tepsi.classList.toggle('dar', K.tepsiDar); tbas.setAttribute('aria-expanded', String(!K.tepsiDar));
+    tbas.setAttribute('aria-label', cevir(K.tepsiDar ? 'expandList' : 'collapseList'));
+    doldur(tbas, h('span.tok', { 'aria-hidden': 'true' }, K.tepsiDar ? '▸' : '▾'), h('span.n', cevir('agents')), h('span.sayi', ctx.ajanlar().length + ayriAjan().length), h('span.canlinokta' + (canliSay ? '.yanik' : '')));
+    if (K.tepsiDar) { doldur(tliste); return tepsiKoy(); }
+    doldur(tliste, ayriAjan().map((m) => h('div.tajan', h('div.tsat', h('button.tad.dis', { title: cevir('outsideAgent', { name: motorAdi(m.motor) }), onclick: () => odakla(m.k) }, motorIkon(m.motor), h('span.n', disAdi(m, ctx)), h('span.canlinokta' + (m.durum === 'calisiyor' ? '.yanik' : '')))))), ctx.ajanlar().map((a) => {
+      const var_ = K.ajan.includes(a.id), x = halAl(a.id), kapali = tepsiKapali.has(a.id);
       const sat = (sinif, ic, tik) => { const b = h('button.' + sinif, { title: cevir('dragOrClick') }, ic); b.addEventListener('pointerdown', (o) => tepsidenCek(o, a.id, tik)); b.addEventListener('keydown', (o) => { if (o.key === 'Enter') tik(); }); return b; };
-      return h('div.tajan', h('div.tsat', sat('tad' + (var_ ? '.var' : ''), [ctx.rozet(a.id), h('span.n', a.ad), h('span.canlinokta' + (isteMi(x) ? '.yanik' : ''))], () => (var_ ? odakla(a.id) : ajanEkle(a.id))), var_ && h('button.tx', { title: cevir('removeFromMap'), 'aria-label': cevir('removeAgentFromMap', { agent: a.ad }), onclick: () => { K.ajan = K.ajan.filter((q) => q !== a.id); pencereler.get(a.id)?.kap.remove(); sakla(); guncelle(); sigdir(); } }, '×')),
+      return h('div.tajan', h('div.tsat', h('button.tok', { title: cevir(kapali ? 'expandGroup' : 'collapseGroup'), 'aria-expanded': String(!kapali), onclick: () => { kapali ? tepsiKapali.delete(a.id) : tepsiKapali.add(a.id); sakla(); tepsiCiz(); } }, kapali ? '▸' : '▾'), sat('tad' + (var_ ? '.var' : ''), [ctx.rozet(a.id), h('span.n', a.ad), h('span.canlinokta' + (isteMi(x) ? '.yanik' : ''))], () => (var_ ? odakla(a.id) : ajanEkle(a.id))), var_ && h('button.tx', { title: cevir('removeFromMap'), 'aria-label': cevir('removeAgentFromMap', { agent: a.ad }), onclick: () => { K.ajan = K.ajan.filter((q) => q !== a.id); K.pacik.delete(a.id); pencereler.get(a.id)?.kap.remove(); sakla(); guncelle(); sigdir(); } }, '×')),
         (() => {
           const canli = (s) => x.oturumlar.has(s.cli) || simdi - s.mtime < 60e3, l = sohbetleri(a.id).filter((s) => !s.terminal || canli(s)), acik = hepsiAcik.has(a.id);
+          if (kapali) return [];
           return [(acik ? l : l.slice(0, 4)).map((s) => { const b = sat('tsohbet', [h('span.canlinokta' + (canli(s) ? '.yanik' : '')), h('span.n', s.baslik), s.sabit && ikon('igne')], () => { ajanEkle(a.id); sohbetAc(a.id, { id: s.cli, baslik: s.baslik }); }); if (!s.terminal) b.addEventListener('contextmenu', (e) => ctx.sohbetMenu(e, s)); return b; }),
             l.length > 4 && h('button.tdaha', { 'aria-expanded': String(acik), onclick: () => { acik ? hepsiAcik.delete(a.id) : hepsiAcik.add(a.id); tepsiCiz(); } }, acik ? cevir('showLess') : cevir('moreChats', { n: l.length - 4 }))];
         })());
     }));
+    tepsiKoy();
   }
   function ajanEkle(a, x, y) { if (x != null) K.konum['a:' + a] = [Math.round(x), Math.round(y)]; const yeni = !K.ajan.includes(a); if (yeni) { K.ajan.push(a); baglamAl(a); } sakla(); if (yeni || x != null) guncelle(); if (yeni) sigdir(); }
   function odakla(a) { const n = N.get(a) || N.get('a:' + a); G.x = kok.clientWidth / 2 - n.x * G.o; G.y = kok.clientHeight / 2 - n.y * G.o; gorunum(); }
@@ -472,11 +511,14 @@ export function canliHarita(tuval, ctx) {
   rafCiz(); guncelle(); sigdir();
   const baglamAl = (a) => api('baglam?a=' + encodeURIComponent(a)).then((r) => { const x = halAl(a); if (r.baglam && (!x.baglam || x.baglam.oturum !== r.baglam.oturum)) { x.baglam = r.baglam; if (canliMi) kazanCiz(a); } }).catch(() => {});
   for (const a of K.ajan) baglamAl(a);
-  for (const p of pencereler.values()) if (!p.kapali) kok.append(p.kap); pencereKoy();
+  for (const p of pencereler.values()) if (!p.kapali) kok.append(p.kap);
+  for (const a of [...K.pacik]) if (K.ajan.includes(a) && ctx.alan(a) && !pencereler.has(a)) sohbetAc(a, null, true);
+  pencereKoy();
   const listele = () => sohbetYenile().then(() => { if (canliMi) tepsiCiz(); }).catch(() => {});
   listele().then(() => { if (canliMi) sigdir(); });
   const z = setInterval(() => { listele(); halCiz(); }, 15000), birak = sohbetDinle(() => { if (canliMi) tepsiCiz(); }), birakSinir = devirDinle(() => { if (canliMi) rafCiz(); });
-  const boyut = new ResizeObserver(() => sigdir()); boyut.observe(kok);
-  sahne = { guncelle, olay, halCiz, kazanCiz, devret, devirIste, kapat: () => { canliMi = false; gezen.sil(); clearInterval(z); birak(); birakSinir(); boyut.disconnect(); for (const p of pencereler.values()) p.kap.remove(); sahne = null; } };
+  const boyut = new ResizeObserver(() => { sigdir(); tepsiKoy(); }); boyut.observe(kok);
+  tepsiCiz();
+  sahne = { guncelle, olay, halCiz, kazanCiz, devret, devirIste, panelKoy: () => { tepsiKoy(); pencereKoy(); }, kapat: () => { canliMi = false; gezen.sil(); clearTimeout(gezZ); clearInterval(z); birak(); birakSinir(); boyut.disconnect(); for (const p of pencereler.values()) p.kap.remove(); sahne = null; } };
   return sahne;
 }

@@ -39,6 +39,7 @@ DEFTER_KOK=/tmp/clue-demo DEFTER_VERI=/tmp/clue-data DEFTER_PORT=8800 node serve
 | `sistem.mjs` | what differs per system: folders, Trash, opening links, starting commands |
 | `devir.mjs` | hands a chat and its files to Codex or Gemini |
 | `oturum.mjs`, `onbellek.mjs` | Code sessions and normal chats from the Claude app |
+| `sohbetkayit.mjs` | saves Clue's own chat panel and map chats in Clue's data folder until deleted |
 | `araclar.mjs` | skills, hooks and MCP servers of an agent, read-only. Removing one is in `server.mjs`: skills go to the Trash, plugins and MCP servers through Claude Code's own command |
 | `terminal.mjs` | the built-in terminal: a real shell through the system `script` command, on Windows through `win.mjs` |
 | `win.mjs`, `win/yardimci.cs` | what Node cannot do alone on Windows: a pseudo terminal (ConPTY), and the folder and parent of a running program. The PowerShell that ships with Windows compiles and runs the C# file |
@@ -50,6 +51,7 @@ DEFTER_KOK=/tmp/clue-demo DEFTER_VERI=/tmp/clue-data DEFTER_PORT=8800 node serve
 | `fiyatlar.json` | API list prices and the day they were checked. Add new models here |
 | `public/app.js` | pages, commands, dialogs |
 | `public/canli.js` | live map |
+| `public/ayarlar.js` | Settings page. Settings are kept in the browser's local storage on this computer |
 | `hareket.mjs`, `public/hareket.js` | Computer mode of the map: which site, app or tool Claude is using |
 | `detay.mjs`, `public/detay.js` | the map of one agent: files, code, terminal, sites and apps it used in the last 24 hours, with filters |
 | `public/stiller/` | map styles: one `.js` and one `.css` file per style |
@@ -62,6 +64,7 @@ DEFTER_KOK=/tmp/clue-demo DEFTER_VERI=/tmp/clue-data DEFTER_PORT=8800 node serve
 | `public/tema.js` | light or dark: the choice, or the system theme |
 | `public/stil.css` | all colors and styles, theme variables at the top |
 | `mac/` | Swift window, icon, installer |
+| `olcum/kisa.mjs` | measures whether Short mode saves output tokens. Calls the real Claude, so it uses your plan |
 | `test.mjs` | tests |
 
 Names in the code are Turkish. The ones you will meet most:

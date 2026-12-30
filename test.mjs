@@ -19,8 +19,11 @@ import { kurallaraBol, kuralListesi, tekrarlar, altKapsam, cevapCoz, soru } from
 import { kullanimDefteri, ozetle, maliyet, hookAdi, etki } from './kullanim.mjs';
 import { calisanlar } from './araclar.mjs';
 import { ARACLAR, gizle, kullanim, pencere, sinirOku, sinirDolu } from './devir.mjs';
-import { dagit, islemCoz, kimCalisiyor, yazilanDosyalar, baslatan, claudeMu, claudeMuWin } from './calisan.mjs';
+import { geminiModelleriCoz, geminiModelSec } from './modeller.mjs';
+import { dagit, islemCoz, kimCalisiyor, yazilanDosyalar, baslatan, claudeMu, claudeMuWin, antigravityAcikMi, antigravityDurumu } from './calisan.mjs';
 import { ustDuzelt } from './win.mjs';
+import { sohbetKayitDefteri } from './sohbetkayit.mjs';
+import { hedefTamamMi, turIstegi, ozetCikar } from './suru.mjs';
 
 const T = duz(fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'defter-'))));   // native: Windows'un kısa adını da açar (RUNNER~1)
 const y = (p, m) => { fs.mkdirSync(path.dirname(path.join(T, p)), { recursive: true }); fs.writeFileSync(path.join(T, p), m); return path.join(T, p); };
@@ -269,7 +272,7 @@ test('dil dosyaları tutarlı: İngilizce ve Türkçe tam, diğerlerinde fazlada
   }
 });
 test('koddaki her metin anahtarı var, kullanılmayan anahtar yok', () => {
-  const kod = ['server.mjs', 'oturum.mjs', 'ses.mjs', 'mac/main.swift', ...['public', 'public/stiller'].flatMap((k) => fs.readdirSync(path.join(import.meta.dirname, k)).filter((x) => x.endsWith('.js')).map((x) => k + '/' + x))].map((x) => fs.readFileSync(path.join(import.meta.dirname, x), 'utf8')).join('\n');
+  const kod = ['server.mjs', 'suru.mjs', 'oturum.mjs', 'ses.mjs', 'mac/main.swift', ...['public', 'public/stiller'].flatMap((k) => fs.readdirSync(path.join(import.meta.dirname, k)).filter((x) => x.endsWith('.js')).map((x) => k + '/' + x))].map((x) => fs.readFileSync(path.join(import.meta.dirname, x), 'utf8')).join('\n');
   for (const [, k] of kod.matchAll(/(?:\bcevir\(|\bhata\(\d+, )['"](\w+)['"]/g)) assert.ok(k in METIN.en, `missing in en.json: ${k}`);
   for (const x of fs.readdirSync(path.join(import.meta.dirname, 'public')).filter((f) => /\.js$/.test(f) && f !== 'dil.js')) {
     const m = fs.readFileSync(path.join(import.meta.dirname, 'public', x), 'utf8'), al = /import \{([^}]*)\} from '\.\/dil\.js'/.exec(m)?.[1] || '';
@@ -418,6 +421,60 @@ test('eklenen dosyalar mesajın başında gider, bilinmeyen yol gitmez', async (
   devirKur(.1); await sohbetEt({ mesaj: 'bak', ekler: [NOT, '/etc/passwd'] }); const m = oku('claude.girdi');
   assert.equal(m, `[Attached files, read them: ${NOT}]\n\nbak`);
 });
+test('görsel: Clue klasörüne kaydedilir, Claude\'a yolu gider, başka dosya görsel sayılmaz', async () => {
+  devirKur(.1); const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const { kod, j } = await api('gorsel', { veri: png }), dizin = path.join(T, 'veri/gorseller'); assert.equal(kod, 200); assert.match(j.id, /^[0-9a-f-]{36}\.png$/); assert.ok(fs.existsSync(path.join(dizin, j.id)));
+  for (const veri of ['data:image/png;base64,' + Buffer.from('<svg/>').toString('base64'), '', null]) assert.equal((await api('gorsel', { veri })).kod, 400);
+  await sohbetEt({ mesaj: '', gorseller: [j.id, '../devir.json', 5] }); const arg = JSON.parse(oku('claude.arg'));
+  assert.equal(oku('claude.girdi'), `[Attached files, read them: ${path.join(dizin, j.id)}]\n\n`); assert.equal(arg[arg.indexOf('--add-dir') + 1], dizin);
+  assert.equal((await api('sohbet', { alan: 'Ajan Bir', mesaj: '', gorseller: ['../devir.json'] })).kod, 400);
+  assert.equal((await api('sohbet', { alan: 'Ajan Bir', mesaj: 'x', motor: 'codex', gorseller: [j.id] })).kod, 400);
+  await sohbetEt({ mesaj: 'x' }); assert.ok(!JSON.parse(oku('claude.arg')).includes('--add-dir'));
+});
+test('güncelle: sunucu aynı adreste yeniden başlar, ana süreç kapanınca o da kapanır', async () => {
+  assert.equal(typeof (await api('surum')).j.yeni, 'boolean');
+  if (WINDOWS) return;
+  const port = PORT + 600, adres = `http://127.0.0.1:${port}`, bekle = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const p = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, stdio: 'ignore', env: { ...process.env, DEFTER_PORT: port, DEFTER_VERI: path.join(T, 'veri3'), DEFTER_BIN: path.join(T, 'bin'), DEFTER_KOK: path.join(T, 'kok'), DEFTER_CLAUDE_DIR: path.join(T, 'claude'), DEFTER_MASAUSTU: path.join(T, 'yok1'), DEFTER_ONBELLEK: path.join(T, 'yok2') } });
+  const anahtar = async () => { try { return /name="anahtar" content="(\w+)"/.exec(await (await fetch(adres)).text())[1]; } catch { return null; } };
+  const yeni = async (eski) => { for (let i = 0; i < 150; i++) { const k = await anahtar(); if (k && k !== eski) return k; await bekle(100); } throw new Error('server did not come back'); };
+  try {
+    let k = await yeni(null);
+    for (let i = 0; i < 2; i++) { const r = await fetch(adres + '/api/guncelle', { method: 'POST', headers: { 'x-anahtar': k }, body: '{}' }); assert.equal(r.status, 200, await r.text()); k = await yeni(k); }   // ikincisinde alttaki süreç yenilenir
+    assert.equal(p.exitCode, null);
+  } finally { p.kill(); }
+  for (let i = 0; i < 50 && await anahtar(); i++) await bekle(100);
+  assert.equal(await anahtar(), null);
+});
+test('kısa mod: talimat yalnız açıkken gider, çıktı token sayısı döner', async () => {
+  komutYaz('claude', `yaz({type:'result',is_error:false,usage:{output_tokens:42}});`);
+  const dene = async (g) => { const o = await sohbetEt({ mesaj: 'x', ...g }), a = JSON.parse(oku('claude.arg')); return [a[a.indexOf('--append-system-prompt') + 1].includes('Short answer mode is on'), o.at(-1).token]; };
+  assert.deepEqual([await dene({ kisa: true }), await dene({ kisa: false }), await dene({})], [[true, 42], [false, 42], [false, 42]]);
+});
+test('düzenleme modunda komut kişiye sorulur, yanıt Claude\'a gider, okuma modunda terminal yok', async () => {
+  claudeYaz(`fs.writeFileSync(T+'/claude.arg',JSON.stringify(arg));const yaz=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');let n=0;
+require('readline').createInterface({input:process.stdin}).on('line',(l)=>{const o=JSON.parse(l);
+if(o.type==='user'){fs.writeFileSync(T+'/claude.girdi',o.message.content);for(const c of ['git status','rm -rf x'])yaz({type:'control_request',request_id:'r'+(++n),request:{subtype:'can_use_tool',tool_name:'Bash',input:{command:c,description:'Neden'}}});}
+else if(o.type==='control_response'){fs.writeFileSync(T+'/claude.izin'+o.response.request_id,JSON.stringify(o.response.response));if(fs.existsSync(T+'/claude.izinr1')&&fs.existsSync(T+'/claude.izinr2'))yaz({type:'result',is_error:false});}}).on('close',()=>process.exit(0));`);
+  const r = await fetch(U + '/api/sohbet', { method: 'POST', headers: { 'x-anahtar': K }, body: JSON.stringify({ alan: 'Ajan Bir', mesaj: 'durum', mod: 'duzenle' }) });
+  const o = r.body.getReader(), c = new TextDecoder(), l = []; let ham = '', id;
+  for (;;) {
+    const { done, value } = await o.read(); if (done) break;
+    ham += c.decode(value, { stream: true }); const s = ham.split('\n'); ham = s.pop();
+    for (const x of s.filter(Boolean).map(JSON.parse)) {
+      l.push(x); if (x.t === 'id') id = x.id;
+      if (x.t === 'izin') { assert.equal((await api('izin', { id, no: 'yok', evet: true })).kod, 200); await api('izin', { id, no: x.no, evet: x.komut === 'git status' }); }
+    }
+  }
+  assert.deepEqual(l.filter((x) => x.t === 'izin').map((x) => [x.ad, x.komut, x.not]), [['Bash', 'git status', 'Neden'], ['Bash', 'rm -rf x', 'Neden']]);
+  assert.deepEqual(JSON.parse(oku('claude.izinr1')), { behavior: 'allow', updatedInput: { command: 'git status', description: 'Neden' } });
+  assert.equal(JSON.parse(oku('claude.izinr2')).behavior, 'deny');
+  const a = JSON.parse(oku('claude.arg'));
+  assert.equal(oku('claude.girdi'), 'durum'); assert.equal(l.at(-1).hata, null);
+  assert.ok(a[a.indexOf('--tools') + 1].split(',').includes('Bash')); assert.equal(a[a.indexOf('--permission-prompt-tool') + 1], 'stdio'); assert.equal(a[a.indexOf('--permission-prompts') + 1], 'host');
+  komutYaz('claude', `yaz({type:'result',is_error:false});`); await sohbetEt({ mesaj: 'x' }); const b = JSON.parse(oku('claude.arg'));
+  assert.ok(!b[b.indexOf('--tools') + 1].includes('Bash') && !b.includes('--permission-prompt-tool')); assert.equal(b[b.indexOf('--permission-prompts') + 1], 'none');
+});
 test('bulut: yeni bulut sohbeti ajanın klasöründen açılır, mesaj komut sayılmaz', async () => {
   const mesaj = '"; touch kotu; echo "$(id) düzelt', son = async () => { const o = await sohbetEt({ mesaj, yer: 'bulut' }); return [o.filter((x) => x.t === 'metin').map((x) => x.s).join(''), o.at(-1).hata]; };
   claudeYaz("fs.writeFileSync(T+'/bulut.arg',JSON.stringify([arg,process.cwd()]));console.log('Created cloud session\\r\\nView: https://claude.ai/code/session_01AbC?m=0');");
@@ -434,6 +491,36 @@ test('Gemini: Antigravity önce gelir, Gemini CLI giriş hatasında ne yapılaca
   komutYaz('agy', `yaz({event:'init',conversation_id:'${KOD}',init:{model:'a'}});yaz({event:'step_update',step_update:{conversation_id:'${KOD}',step_index:1,step_type:'agent_response',text_delta:'AGY'}});yaz({event:'result',result:{status:'SUCCESS'}});`);
   assert.deepEqual(await dene(), ['AGY', null]);
   for (const x of ['gemini', 'agy'].flatMap((x) => [x, x + '.js', x + '.cmd'])) fs.rmSync(path.join(T, 'bin', x), { force: true });
+});
+test('Gemini paneli: modeller ve seviyeler ayrılır, doğrudan sohbet, kısa mod ve görsel çalışır', async () => {
+  const c = geminiModelleriCoz('Model\ngemini-4-neon-low  Low\ngemini-4-neon-medium  Medium\ngemini-4-neon-high  High\ngemini-4-helium-medium\nclaude-opus\n');
+  assert.deepEqual(c.modeller.map((m) => [m.id, m.ad, m.seviye, m.cozum]), [
+    ['gemini-4-neon', 'Gemini 4 Neon', ['low', 'medium', 'high'], 'gemini-4-neon-medium'],
+    ['gemini-4-helium', 'Gemini 4 Helium', ['medium'], 'gemini-4-helium-medium'],
+    ['claude-opus', 'Claude Opus', [], 'claude-opus'],
+  ]);
+  assert.deepEqual(c.varsayilan, { model: 'gemini-4-neon', seviye: 'medium' });
+  assert.equal(geminiModelSec(c.modeller, 'gemini-4-neon', 'high'), 'gemini-4-neon-high');
+  assert.equal(geminiModelSec(c.modeller, 'gemini-4-neon', 'yok'), 'gemini-4-neon-medium');
+  assert.equal(geminiModelSec(c.modeller, '--kotu', 'high'), null);
+  try {
+    komutYaz('agy', `if(process.argv[2]==='models'){process.stdout.write('gemini-4-neon-low\\ngemini-4-neon-medium\\ngemini-4-neon-high\\ngemini-4-helium-medium\\n');process.exit(0);}
+yaz({event:'init',conversation_id:'${KOD}',init:{model:'gemini-4-neon-high'}});yaz({event:'step_update',step_update:{conversation_id:'${KOD}',step_index:1,step_type:'agent_response',text_delta:'Tamam'}});yaz({event:'result',result:{status:'SUCCESS',usage:{output_tokens:17}}});`);
+    const m = (await api('modeller')).j.gemini;
+    assert.equal(m.var, true); assert.equal(m.arac, 'agy');
+    assert.deepEqual(m.modeller.map((x) => [x.id, x.seviye]), [['gemini-4-neon', ['low', 'medium', 'high']], ['gemini-4-helium', ['medium']]]);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const { j: g } = await api('gorsel', { veri: png });
+    const o = await sohbetEt({ motor: 'gemini', model: 'gemini-4-neon', seviye: 'high', kisa: true, gorseller: [g.id], mesaj: 'Bak' });
+    const arg = JSON.parse(oku('agy.arg')), girdi = JSON.parse(oku('agy.girdi')).message.content;
+    assert.equal(arg[arg.indexOf('--model') + 1], 'gemini-4-neon-high');
+    assert.ok(girdi.includes('Short answer mode is on'));
+    assert.ok(girdi.includes(g.id));
+    assert.equal(o.filter((x) => x.t === 'metin').map((x) => x.s).join(''), 'Tamam');
+    assert.equal(o.at(-1).token, 17); assert.equal(o.at(-1).hata, null);
+  } finally {
+    for (const x of ['gemini', 'agy'].flatMap((x) => [x, x + '.js', x + '.cmd'])) fs.rmSync(path.join(T, 'bin', x), { force: true });
+  }
 });
 test('devir önizlemesi giden metnin aynısı, sohbet çıkarılabilir, değişen metin gönderilmez', async () => {
   devirKur(.2); const g = { alan: 'Ajan Bir', devir: 'codex', kaynak: DEVIRID, dosyalar: [A], mesaj: 'Buradan sür', geri: '[person] ARADA-DENEN' };
@@ -771,4 +858,220 @@ test('detay haritası: ajanın son 24 saati, olmayan iş işaretli ve canlı ola
   clearTimeout(son); await o.cancel(); const olay = s.split('\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6)));
   assert.deepEqual(olay.find((x) => x.e === 'basla' && x.id === 'd5').d, [{ g: 'kod', tur: 'dosya', ad: 'src/a.js' }]); assert.equal(olay.find((x) => x.e === 'bitir' && x.id === 'd5').h, true);
   fs.rmSync(path.join(T, dosya));
+});
+test('kayıtlı sohbetler: diske yazılır, yeniden açılışta okunur, bozuk dosya ve geçersiz yol atlanır', () => {
+  const veri = path.join(T, 'sk-veri'), hata = (kod, msg) => Object.assign(new Error(msg), { kod });
+  const id1 = '44444444-4444-4444-8444-444444444444', id2 = '55555555-5555-4555-8555-555555555555';
+  const d = sohbetKayitDefteri({ veri, hata });
+  d.kaydet({ id: id1, yer: 'panel', alan: 'Ajan Bir', motor: 'claude', oturum: SOHBET, kayit: [{ t: 'ben', metin: 'İlk sohbet' }, { t: 'o', metin: 'Yanıt' }] });
+  d.kaydet({ id: id2, yer: 'ajan:Ajan Bir', alan: 'Ajan Bir', motor: 'gemini', kayit: [{ t: 'ben', metin: 'Harita notu' }, { t: 'bilinmeyen', metin: 'x' }] });
+  assert.throws(() => d.kaydet({ id: '../kacak', yer: 'panel', kayit: [] }), (e) => e.kod === 400);
+  assert.throws(() => d.kaydet({ id: id1, yer: 'ajan:__proto__', kayit: [] }), (e) => e.kod === 400);
+  assert.throws(() => d.oku('yok'), (e) => e.kod === 400);
+  fs.writeFileSync(path.join(veri, 'sohbetler', '66666666-6666-4666-8666-666666666666.json'), '{bozuk');
+  const d2 = sohbetKayitDefteri({ veri, hata });
+  const l = d2.liste();
+  assert.deepEqual(l.acik, { panel: id1, 'ajan:Ajan Bir': id2 });
+  assert.equal(l.liste.length, 2);
+  assert.deepEqual(d2.oku(id2).kayit, [{ t: 'ben', metin: 'Harita notu' }]);
+  assert.equal(d2.oku(id1).baslik, 'İlk sohbet');
+  d2.aktifSec('panel', null);
+  assert.equal(d2.liste().acik.panel, undefined);
+  assert.equal(d2.liste().liste.length, 2);
+  d2.sil(id1);
+  assert.equal(d2.liste().liste.length, 1);
+  assert.throws(() => d2.oku(id1), (e) => e.kod === 404);
+});
+test('kayıtlı sohbetler API: /gorsel sunar, kullanılan görsel 30 gün sonra da silinmez, dal kopyası kontrol edilir', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const g1 = (await api('gorsel', { veri: png })).j.id, id = '77777777-7777-4777-8777-777777777777';
+  const img = await fetch(`${U}/gorsel?k=${K}&id=${g1}`);
+  assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(`${U}/gorsel?id=${g1}`)).status, 403);
+  assert.equal((await fetch(`${U}/gorsel?k=${K}&id=../devir.json`)).status, 404);
+  assert.equal((await fetch(`${U}/gorsel?k=${K}&id=yok.png`)).status, 404);
+  assert.equal((await api('kayitli-sohbet', { id, yer: 'panel', alan: 'Ajan Bir', kayit: [{ t: 'ben', metin: 'Foto', gorseller: [{ id: g1, ad: 'a.png' }] }] })).kod, 200);
+  const p1 = path.join(T, 'veri/gorseller', g1), eski = new Date(Date.now() - 35 * 864e5);
+  fs.utimesSync(p1, eski, eski);
+  await api('gorsel', { veri: png });
+  assert.ok(fs.existsSync(p1));
+  assert.equal((await api('kayitli-sohbet-sil', { id })).kod, 200);
+  await api('gorsel', { veri: png });
+  assert.ok(!fs.existsSync(p1));
+  assert.deepEqual((await api('dal?a=Ajan%20Bir&kopya=clue-12345678')).j, { dal: null, kopyaVar: false });
+});
+
+// ---------- kızıl elma / swarm ----------
+test('sürü yardımcıları: hedef tamamlama işareti ve tur isteği doğru üretilir', () => {
+  assert.deepEqual(hedefTamamMi('İş bitti.\n[GOAL_REACHED]'), { tamam: true, temiz: 'İş bitti.' });
+  assert.deepEqual(hedefTamamMi('Tamamlandı\n  [hedef_tamam]  '), { tamam: true, temiz: 'Tamamlandı' });
+  assert.deepEqual(hedefTamamMi('Hâlâ sürüyor, sonra [GOAL_REACHED] yazılır'), { tamam: false, temiz: 'Hâlâ sürüyor, sonra [GOAL_REACHED] yazılır' });
+  assert.equal(ozetCikar('Satır 1\n\n\nSatır 2\n[GOAL_REACHED]', 100), 'Satır 1\nSatır 2');
+  const p = turIstegi({
+    gorev: { hedef: 'API testlerini tamamla', ayar: { turSiniri: 5, mod: 'duzenle' }, uyeler: [{ id: '1', ad: 'Ajan Bir', rol: 'Builder', motor: 'claude' }, { id: '2', ad: 'Ajan İki', rol: 'Reviewer', motor: 'claude' }] },
+    uye: { id: '1', ad: 'Ajan Bir', rol: 'Builder' },
+    tur: 2,
+    pano: [{ tur: 1, ad: 'Ajan İki', rol: 'Reviewer', ozet: 'İlk tur kontrol edildi', dosyalar: ['/x/a.js'], hedefTamam: false, hata: false }],
+    yonlendirmeler: [{ tur: 2, metin: 'Hızlandır' }, { tur: 3, metin: 'Gelecek tur' }],
+    kisa: true,
+  });
+  for (const parca of ['API testlerini tamamla', 'Round 2 of 5', 'Builder', 'Reviewer', 'İlk tur kontrol edildi', 'Hızlandır', '[GOAL_REACHED]', '5 short bullets']) assert.ok(p.includes(parca), parca);
+  assert.ok(!p.includes('Gelecek tur'));
+});
+
+test('sürü API: doğrulama, iki turlu ortak pano, canlı SSE ve durdur/sil akışı', async () => {
+  const hataKod = async (g) => (await api('suru-basla', g)).kod;
+  assert.equal(await hataKod({ hedef: '', uyeler: [{ alan: 'Ajan Bir' }] }), 400);
+  assert.equal(await hataKod({ hedef: 'X', uyeler: [] }), 400);
+  assert.equal(await hataKod({ hedef: 'X', uyeler: [{ alan: 'genel' }] }), 400);
+  assert.equal(await hataKod({ hedef: 'X', uyeler: [{ alan: 'olmayan' }] }), 400);
+
+  const claudeler = ['bin/claude', 'bin/claude.js', 'bin/claude.cmd'].map((x) => path.join(T, x));
+  const onceki = claudeler.map((p) => (fs.existsSync(p) ? fs.readFileSync(p) : null));
+  const sayacDosya = path.join(T, 'suru-prompt.log');
+  fs.rmSync(sayacDosya, { force: true });
+
+  claudeYaz(`let g='';process.stdin.on('data',(d)=>g+=d).on('end',()=>{
+    const yaz=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');
+    if(g.includes('SLOW-SWARM')){setInterval(()=>{},1e3);return;}
+    const round2=g.includes('ROUND-1-DONE');
+    fs.appendFileSync(${JSON.stringify(sayacDosya)}, JSON.stringify({round2, hasBoard:g.includes('Shared board')})+'\\n');
+    yaz({type:'system',subtype:'init',session_id:'${SOHBET}'});
+    const metin=round2?'Round 2 finished\\n[GOAL_REACHED]':'ROUND-1-DONE by '+process.cwd().split(/[\\\\/]/).pop();
+    yaz({type:'assistant',message:{content:[{type:'tool_use',id:'t1',name:'Edit',input:{file_path:${JSON.stringify(NOT)},old_string:'a',new_string:'b'}}]}});
+    yaz({type:'stream_event',parent_tool_use_id:null,event:{type:'content_block_delta',delta:{type:'text_delta',text:metin}}});
+    yaz({type:'result',is_error:false,result:metin});
+  });`);
+
+  const rOlay = await fetch(`${U}/api/olay?k=${K}`);
+  const reader = rOlay.body.getReader(), dec = new TextDecoder();
+  let sseBuf = '';
+  const olayOkuma = (async () => {
+    const bitis = Date.now() + 12000;
+    while (Date.now() < bitis && !sseBuf.includes('"t":"suru"')) {
+      const { value, done } = await Promise.race([reader.read(), new Promise((ok) => setTimeout(() => ok({ done: true }), 12000))]);
+      if (done) break;
+      sseBuf += dec.decode(value, { stream: true });
+    }
+  })();
+
+  try {
+    const b = await api('suru-basla', {
+      hedef: 'Hedefe ilerle',
+      uyeler: [{ alan: 'Ajan Bir', rol: 'Builder', motor: 'claude' }, { alan: 'Ajan İki', rol: 'Reviewer', motor: 'claude' }],
+      ayar: { mod: 'duzenle', calisma: 'paralel', turSiniri: 5, bekleme: 0 },
+    });
+    assert.equal(b.kod, 200, JSON.stringify(b.j));
+    const gid = b.j.gorev.id;
+
+    let son = null;
+    for (let i = 0; i < 120; i++) {
+      const d = (await api('suru')).j;
+      son = d.gorevler.find((x) => x.id === gid);
+      if (son && son.durum === 'tamam' && !d.aktifId) break;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    await olayOkuma;
+    assert.ok(sseBuf.includes('"t":"suru"'), 'SSE suru olayi bekleniyordu');
+    assert.equal(son.durum, 'tamam');
+    assert.equal(son.tur, 2);
+    assert.equal(son.pano.length, 4);
+    assert.ok(son.uyeler.every((u) => u.hedefTamam));
+    const log = fs.readFileSync(sayacDosya, 'utf8').trim().split('\n').map((x) => JSON.parse(x));
+    assert.ok(log.some((x) => x.round2 && x.hasBoard), 'Round 2 must receive Round 1 shared board');
+    assert.equal((await api('suru-uye-ekle', { id: gid, alan: 'Ajan Bir' })).kod, 409);
+    assert.equal((await api('suru-sil', { id: gid })).kod, 200);
+
+    // Sürekli mod: çakışma (409), yönlendirme, canlı ajan ekleme/çıkarma ve durdurma
+    const b2 = await api('suru-basla', {
+      hedef: 'SLOW-SWARM test',
+      uyeler: [{ alan: 'Ajan Bir', motor: 'claude' }],
+      ayar: { mod: 'oku', calisma: 'paralel', turSiniri: 0, bekleme: 10 },
+    });
+    assert.equal(b2.kod, 200);
+    const gid2 = b2.j.gorev.id;
+    const ilkUye = b2.j.gorev.uyeler[0].id;
+    assert.equal(await hataKod({ hedef: 'Baska', uyeler: [{ alan: 'Ajan Bir' }] }), 409);
+    assert.equal((await api('suru-uye-ekle', { id: gid2, alan: 'genel' })).kod, 400);
+    const eklenen = await api('suru-uye-ekle', { id: gid2, alan: 'Ajan İki', rol: 'Tester', motor: 'claude', model: 'claude-sonnet-4-6' });
+    assert.equal(eklenen.kod, 200);
+    assert.equal(eklenen.j.uye.model, 'claude-sonnet-4-6');
+    assert.equal(eklenen.j.gorev.uyeler.length, 2);
+    assert.ok(eklenen.j.gorev.akis.some((x) => x.t === 'uyeEkle'));
+    const cikarilan = await api('suru-uye-cikar', { id: gid2, uyeId: eklenen.j.uye.id });
+    assert.equal(cikarilan.kod, 200);
+    assert.equal(cikarilan.j.gorev.uyeler.length, 1);
+    assert.equal((await api('suru-uye-cikar', { id: gid2, uyeId: ilkUye })).kod, 400);
+    assert.equal((await api('suru-yonlendir', { id: gid2, metin: 'Test notu' })).kod, 200);
+    assert.equal((await api('suru-dur', { id: gid2 })).kod, 200);
+    const g2 = (await api('suru')).j.gorevler.find((x) => x.id === gid2);
+    assert.equal(g2.durum, 'durdu');
+    assert.equal(g2.yonlendirmeler[0].metin, 'Test notu');
+    assert.equal((await api('suru-sil', { id: gid2 })).kod, 200);
+    assert.ok(!(await api('suru')).j.gorevler.some((x) => x.id === gid2));
+  } finally {
+    await reader.cancel();
+    fs.rmSync(sayacDosya, { force: true });
+    claudeler.forEach((p, i) => { if (onceki[i]) { fs.writeFileSync(p, onceki[i]); fs.chmodSync(p, 0o755); } else fs.rmSync(p, { force: true }); });
+  }
+});
+
+test('masaüstü Antigravity: aktif oturum eşleşen ajanın klasöründe Gemini olarak görünür', async () => {
+  assert.equal(antigravityAcikMi(['73508 1 /Applications/Antigravity.app/Contents/MacOS/Antigravity']), true);
+  assert.equal(antigravityAcikMi(['73849 73508 /Applications/Antigravity.app/Contents/Resources/bin/language_server --override_ide_name antigravity']), true);
+  assert.equal(antigravityAcikMi(['100 1 /usr/bin/vim antigravity']), false);
+
+  const brain = path.join(T, 'agy-brain');
+  const logDir = path.join(brain, 'conv-1', '.system_generated', 'logs');
+  fs.mkdirSync(logDir, { recursive: true });
+  const trFile = path.join(logDir, 'transcript.jsonl');
+  fs.writeFileSync(trFile, JSON.stringify({ model: 'gemini-4-neon-medium', content: `gizli not ${path.join(T, 'Ajan Bir', 'README.md')}` }) + '\n');
+  const alanlar = [{ id: 'Ajan Bir', kok: path.join(T, 'Ajan Bir') }, { id: 'genel', kok: path.join(T, 'claude') }];
+  const bulunan = await antigravityDurumu(brain, alanlar, Date.now());
+  assert.equal(bulunan.length, 1);
+  assert.deepEqual(bulunan[0], { motor: 'gemini', durum: 'calisiyor', model: 'gemini-4-neon-medium', bizim: false, klasor: path.join(T, 'Ajan Bir'), sahip: null });
+  const dag = dagit(alanlar, bulunan, []);
+  assert.equal(dag.disarda.length, 1);
+  assert.equal(dag.disarda[0].alan, 'Ajan Bir');
+  assert.equal(dag.disarda[0].motor, 'gemini');
+  // 20 dakika önceki oturum yok sayılır
+  assert.deepEqual(await antigravityDurumu(brain, alanlar, Date.now() + 20 * 60e3), []);
+});
+
+test('sürü otomatik devir: Claude limite takılınca aynı turda kurulu Gemini motoruna geçer', async () => {
+  const claudeler = ['bin/claude', 'bin/claude.js', 'bin/claude.cmd'].map((x) => path.join(T, x));
+  const onceki = claudeler.map((p) => (fs.existsSync(p) ? fs.readFileSync(p) : null));
+  const agySil = () => { for (const x of ['agy', 'agy.js', 'agy.cmd']) fs.rmSync(path.join(T, 'bin', x), { force: true }); };
+  claudeYaz(`process.stdin.resume();process.stdin.on('end',()=>{
+    process.stdout.write(JSON.stringify({type:'result',is_error:true,result:"You've hit your weekly limit · out of usage credits"})+'\\n');
+  });`);
+  komutYaz('agy', `if(process.argv[2]==='models'){process.stdout.write('gemini-4-neon-medium\\n');process.exit(0);}
+    yaz({event:'init',conversation_id:'${SOHBET}',init:{model:'gemini-4-neon-medium'}});
+    yaz({event:'step_update',step_update:{conversation_id:'${SOHBET}',step_index:1,step_type:'agent_response',text_delta:'Gemini devraldı\\n[GOAL_REACHED]'}});
+    yaz({event:'result',result:{status:'SUCCESS'}});`);
+  try {
+    const b = await api('suru-basla', {
+      hedef: 'Limit devir testi',
+      uyeler: [{ alan: 'Ajan Bir', rol: 'Builder', motor: 'claude', model: 'opus' }],
+      ayar: { mod: 'oku', calisma: 'paralel', turSiniri: 2, bekleme: 0 },
+    });
+    assert.equal(b.kod, 200, JSON.stringify(b.j));
+    const gid = b.j.gorev.id;
+    let son = null;
+    for (let i = 0; i < 120; i++) {
+      const d = (await api('suru')).j;
+      son = d.gorevler.find((x) => x.id === gid);
+      if (son && son.durum !== 'calisiyor' && !d.aktifId) break;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    assert.equal(son.durum, 'tamam');
+    assert.equal(son.tur, 1);
+    assert.equal(son.uyeler[0].motor, 'gemini');
+    assert.equal(son.uyeler[0].hedefTamam, true);
+    assert.ok(son.akis.some((x) => x.t === 'devir'), 'devir olayi bekleniyordu');
+    assert.equal((await api('suru-sil', { id: gid })).kod, 200);
+  } finally {
+    agySil();
+    claudeler.forEach((p, i) => { if (onceki[i]) { fs.writeFileSync(p, onceki[i]); fs.chmodSync(p, 0o755); } else fs.rmSync(p, { force: true }); });
+  }
 });

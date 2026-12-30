@@ -34,10 +34,10 @@ const CIZ = {
   kalem: 'M16.500 4l3.500 3.500L8.500 19 4 20l1-4.500zM14 6.500l3.500 3.500', kamera: 'M4.500 6h9A1.500 1.500 0 0 1 15 7.500v9a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 3 16.500v-9A1.500 1.500 0 0 1 4.500 6zM15 10.500l6-3v9l-6-3', oynat: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM10 9l5 3-5 3z', mikrofon: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21',
   nota: 'M9 18V5.500l10-2V16M6.500 15.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM16.500 13.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z', makas: 'M6 4a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6 15a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8 8l12 10M8 16L20 6', resim: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3.500 17l5-5 4 4 3-3 5 5M15.500 8.500v.1',
   takvim: 'M5 5h14a1.500 1.500 0 0 1 1.500 1.500v12A1.500 1.500 0 0 1 19 20H5a1.500 1.500 0 0 1-1.500-1.500v-12A1.500 1.500 0 0 1 5 5zM3.500 10h17M8 3v4M16 3v4', grafik: 'M4 20h16M7 16v-4M12 16V6M17 16V9', para: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM14.800 9c-.5-1-1.500-1.500-2.800-1.500-1.600 0-2.800.8-2.800 2.200 0 3 5.700 1.600 5.700 4.500 0 1.500-1.300 2.300-2.900 2.300-1.400 0-2.500-.6-3-1.700M12 6v12', kilit: 'M6.500 11h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18.500v-6A1.500 1.500 0 0 1 6.500 11zM8 11V7.500a4 4 0 0 1 8 0V11', dunya: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',
-  tik: 'M5 12.500l4.500 4.500L19 7.500', bilgisayar: 'M5.500 5h13A1.500 1.500 0 0 1 20 6.500V16H4V6.500A1.500 1.500 0 0 1 5.500 5zM2.500 19h19', bulut: 'M7 18.500a4.500 4.500 0 0 1-.500-8.970 6 6 0 0 1 11.600 1.500A3.800 3.800 0 0 1 17.500 18.500z', dal: 'M7 3.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 16.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 5.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 7.500v9M17 9.500c0 4-10 2-10 7',
+  yenile: 'M20 12a8 8 0 1 1-2.500-5.800L20 8.500M20 4v4.500h-4.500', tik: 'M5 12.500l4.500 4.500L19 7.500', bilgisayar: 'M5.500 5h13A1.500 1.500 0 0 1 20 6.500V16H4V6.500A1.500 1.500 0 0 1 5.500 5zM2.500 19h19', bulut: 'M7 18.500a4.500 4.500 0 0 1-.500-8.970 6 6 0 0 1 11.600 1.500A3.800 3.800 0 0 1 17.500 18.500z', dal: 'M7 3.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 16.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 5.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 7.500v9M17 9.500c0 4-10 2-10 7',
   imlec: 'M5.500 4l13 6.500-5.500 2-2 5.500z', dagit: 'M12 4a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6 15a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM18 15a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM10.800 8.800L7.200 15.200M13.200 8.800l3.600 6.400',
   terminal: 'M4.500 4.500h15A1.500 1.500 0 0 1 21 6v12a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18V6a1.500 1.500 0 0 1 1.500-1.500zM7 9l3 3-3 3M12.500 15.500h4.500',
-  simsek: 'M13 3L5 13.500h6L10 21l9-11h-6.500z', sigdir: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4', diz: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', gonder: 'M12 20V5M5.500 11.500L12 5l6.500 6.500', dur: 'M8 8h8v8H8z', carpi: 'M6 6l12 12M18 6L6 18', beyin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.500v5l3 2',
+  ayar: 'M4 7h9M17 7h3M15 4.500v5M4 17h3M11 17h9M9 14.500v5', simsek: 'M13 3L5 13.500h6L10 21l9-11h-6.500z', sigdir: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4', diz: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', gonder: 'M12 20V5M5.500 11.500L12 5l6.500 6.500', dur: 'M8 8h8v8H8z', carpi: 'M6 6l12 12M18 6L6 18', beyin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.500v5l3 2', cop: 'M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7M10 11v6M14 11v6', kopyala: 'M9 9h9a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 18 21H9a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 9 9zM6 15H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 3h9a1.5 1.5 0 0 1 1.5 1.5V6.5',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 export function ikon(ad, sinif = '') {
@@ -83,10 +83,33 @@ export async function api(yol, g) {
   if (!r.ok) throw Object.assign(new Error(j.hata || cevir('requestFailed')), { kod: r.status, ek: j });
   return j;
 }
-let tz;
+let tz, tkalan = 0, tbas = 0, tfare = false, tdinle;
+const tkapat = (t) => { clearTimeout(tz); tz = null; tkalan = 0; tfare = false; t.className = ''; };
+const tbaslat = (t) => {
+  if (tz || !tkalan || !t.classList.contains('gor')) return;
+  tbas = Date.now();
+  tz = setTimeout(() => tkapat(t), tkalan);
+};
+const tduraklat = () => {
+  if (!tz) return;
+  clearTimeout(tz); tz = null;
+  tkalan = Math.max(1, tkalan - (Date.now() - tbas));
+};
 export function tost(m, dugme, is) {
-  const t = $('#tost'); t.replaceChildren(h('span', m), dugme ? h('button', { onclick: () => { t.className = ''; is(); } }, dugme) : '');
-  t.className = 'gor'; clearTimeout(tz); tz = setTimeout(() => { t.className = ''; }, dugme ? 7000 : 3500);
+  const t = $('#tost');
+  if (tdinle !== t) {
+    tdinle = t;
+    t.addEventListener('mouseenter', () => { tfare = true; tduraklat(); });
+    t.addEventListener('mouseleave', () => { tfare = false; if (!t.contains(document.activeElement)) tbaslat(t); });
+    t.addEventListener('focusin', tduraklat);
+    t.addEventListener('focusout', (e) => { if (!tfare && !(e.relatedTarget && t.contains(e.relatedTarget))) tbaslat(t); });
+  }
+  clearTimeout(tz); tz = null;
+  t.replaceChildren(h('span', m), dugme ? h('button', { onclick: () => { tkapat(t); is(); } }, dugme) : '');
+  t.className = 'gor';
+  tfare = tfare || Boolean(t.matches?.(':hover'));
+  tkalan = dugme ? 7000 : 3500;
+  if (!tfare && !t.contains(document.activeElement)) tbaslat(t);
 }
 export const dene = (f) => async (...a) => { try { return await f(...a); } catch (e) { tost(e.message); } };
 
@@ -96,7 +119,7 @@ export function mdUret(tokenlar, bagBul = () => null, dosya = null) {
   const bag = (ref, ic) => {
     const b = bagBul(ref);
     if (b?.hedef) return `<a class="bag" tabindex="0" role="link" data-p="${kac(b.hedef)}">${ic}</a>`;
-    if (b?.kirik) return `<span class="kirik" title="Bu dosya yok">${ic}</span>`;
+    if (b?.kirik) return `<span class="kirik" title="${kac(cevir('fileGone'))}">${ic}</span>`;
     return null;
   };
   r.html = ({ text }) => `<span class="ham">${kac(text)}</span>`;

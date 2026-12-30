@@ -2,11 +2,14 @@
 // Yalnız işlem listesi ve programların klasörü okunur. Komut satırları istek metni taşıyabildiği için bu dosyadan dışarı çıkmaz.
 import fsp from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { WINDOWS, duz } from './yol.mjs';
+import path, { WINDOWS, duz } from './yol.mjs';
+import { EV } from './sistem.mjs';
 import { acikIslemler } from './win.mjs';
 
 const MOTOR = { agy: 'gemini', gemini: 'gemini', codex: 'codex' };
 const HIZMET = /^(app-server|mcp|mcp-server|acp|mic-serve|login|logout|models|help|install|update|plugins?|agents?|changelog|conversations)$/;
+const ANTIGRAVITY = /Antigravity(?:\.app\/Contents\/MacOS\/Antigravity|\.exe)(?:\s|$)|--override_ide_name[=\s]+antigravity/i;
+const BRAIN_YERI = path.join(EV, '.gemini/antigravity/brain');
 
 // `ps` satırı -> { pid, ust, motor, durum, model }
 export function islemCoz(satir) {
@@ -48,14 +51,64 @@ async function klasorler(pidler) {
   let p = 0; for (const s of (await kos('lsof', ['-w', '-a', '-d', 'cwd', '-p', pidler.join(','), '-Fpn'])).split('\n')) if (s[0] === 'p') p = +s.slice(1); else if (s[0] === 'n') out.set(p, s.slice(1));
   return out;
 }
-async function motorlar() {
+export const antigravityAcikMi = (satirlar) => satirlar.some((s) => ANTIGRAVITY.test(s));
+const agyOnbellek = new Map();
+// Masaüstü Antigravity uygulamasının (Antigravity.app) son 10 dakikada güncellenen oturumlarını okur.
+// Yalnız eşleşen proje klasörü ve model adı döner; sohbet metni dışarı çıkmaz.
+export async function antigravityDurumu(brainDir, alanlar, simdi = Date.now()) {
+  if (!brainDir || !alanlar?.length) return [];
+  let girdiler;
+  try { girdiler = await fsp.readdir(brainDir, { withFileTypes: true }); } catch { return []; }
+  const kokler = alanlar.filter((a) => a.kok && a.id !== 'genel').sort((a, b) => b.kok.length - a.kok.length);
+  if (!kokler.length) return [];
+  const es = (s) => (WINDOWS ? s.toLowerCase() : s);
+  const kokAnahtar = kokler.map((a) => es(duz(a.kok))).join('\0');
+  const gorulen = new Set();
+  const out = [];
+  await Promise.all(girdiler.map(async (g) => {
+    if (!g.isDirectory()) return;
+    const p = path.join(brainDir, g.name, '.system_generated/logs/transcript.jsonl');
+    gorulen.add(p);
+    let st;
+    try { st = await fsp.stat(p); } catch { agyOnbellek.delete(p); return; }
+    if (simdi - st.mtimeMs > 6e5) { agyOnbellek.delete(p); return; }
+    let kayit = agyOnbellek.get(p);
+    if (!kayit || kayit.mtimeMs !== st.mtimeMs || kayit.size !== st.size || kayit.kokAnahtar !== kokAnahtar) {
+      let metin = '';
+      try {
+        const fh = await fsp.open(p, 'r');
+        try {
+          const boy = Math.min(st.size, 32768), buf = Buffer.alloc(boy);
+          await fh.read(buf, 0, boy, Math.max(0, st.size - boy));
+          metin = buf.toString('utf8');
+        } finally { await fh.close(); }
+      } catch { agyOnbellek.delete(p); return; }
+      const norm = es(metin.replace(/\\\\/g, '/').replace(/\\/g, '/'));
+      const alan = kokler.find((a) => norm.includes(es(duz(a.kok))));
+      const modeller = [...metin.matchAll(/"model"\s*:\s*"([\w.:-]{2,60})"/g)];
+      const model = modeller.at(-1)?.[1] || null;
+      const sonuc = alan ? { motor: 'gemini', model, bizim: false, klasor: alan.kok, sahip: null } : null;
+      kayit = { mtimeMs: st.mtimeMs, size: st.size, kokAnahtar, sonuc };
+      agyOnbellek.set(p, kayit);
+    }
+    if (!kayit.sonuc) return;
+    out.push({ ...kayit.sonuc, durum: simdi - st.mtimeMs < 9e4 ? 'calisiyor' : 'acik' });
+  }));
+  const onek = duz(brainDir).replace(/\/$/, '') + '/';
+  for (const k of agyOnbellek.keys()) if (duz(k).startsWith(onek) && !gorulen.has(k)) agyOnbellek.delete(k);
+  return out;
+}
+
+async function motorlar(alanlar) {
   const win = WINDOWS && await acikIslemler(), satirlar = win ? [] : (await kos('ps', ['-axo', 'pid=,ppid=,command='])).split('\n');
   const l = (win ? win.map((x) => x.komut && islemTani(x.pid, x.ust, x.komut)) : satirlar.map(islemCoz)).filter(Boolean), hepsi = new Set(l.map((x) => x.pid));
-  const kok = l.filter((x) => !hepsi.has(x.ust)); if (!kok.length) return [];
+  const kok = l.filter((x) => !hepsi.has(x.ust));
+  const agyMasaustu = (!win && antigravityAcikMi(satirlar)) ? await antigravityDurumu(BRAIN_YERI, alanlar) : [];
+  if (!kok.length) return agyMasaustu;
   const ata = new Map(win ? win.map((x) => [x.pid, { ust: x.ust, claude: !!x.komut && claudeMuWin(x.komut) }]) : satirlar.flatMap((s) => { const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(s); return m ? [[+m[1], { ust: +m[2], claude: claudeMu(m[3]) }]] : []; }));
   for (const x of kok) x.claude = baslatan(x.pid, ata);
   const yer = win ? new Map(win.map((x) => [x.pid, x.klasor])) : await klasorler([...new Set(kok.flatMap((x) => (x.claude ? [x.pid, x.claude] : [x.pid])))]);   // `codex` kendini ikinci kez başlatır, bir kez sayılır
-  return kok.flatMap(({ pid, ust, motor, durum, model, claude }) => (yer.has(pid) ? [{ motor, durum, model, bizim: ust === process.pid, klasor: yer.get(pid), sahip: yer.get(claude) || null }] : []));
+  return [...kok.flatMap(({ pid, ust, motor, durum, model, claude }) => (yer.has(pid) ? [{ motor, durum, model, bizim: ust === process.pid, klasor: yer.get(pid), sahip: yer.get(claude) || null }] : [])), ...agyMasaustu];
 }
 // alanlar: [{ id, kok, slug }], arka: arka planda süren her komutun proje klasörü (arkaplan.mjs bulur)
 // -> { alanlar: { ajan: { motorlar, arka: adet } }, disarda: [{ motor, durum, model, alan, klasor }] }
@@ -73,4 +126,4 @@ export function dagit(alanlar, motorlar, arka) {
   for (const s of arka) { const alan = alanlar.find((x) => x.slug === s); if (alan) al(alan.id).arka++; }
   return out;
 }
-export const kimCalisiyor = async (alanlar, arka) => dagit(alanlar, await motorlar(), arka);
+export const kimCalisiyor = async (alanlar, arka) => dagit(alanlar, await motorlar(alanlar), arka);

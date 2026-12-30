@@ -1,5 +1,6 @@
 // Terminal: Clue içinde gerçek bir kabuk. npm bağımlılığı olmadan sözde terminal (pty) için sistemin `script` komutu, Windows'ta win.mjs kullanılır.
 // Kabuk açılınca önce kendi tty adını yazar. Pencere boyu o tty'ye `stty` ile verilir, kabuktaki program SIGWINCH alır.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
@@ -29,22 +30,24 @@ export const duzYazi = (s) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, ''
 const kabuk = () => (WINDOWS ? komutBul()('pwsh') || POWERSHELL : process.env.SHELL && fs.existsSync(process.env.SHELL) ? process.env.SHELL : fs.existsSync('/bin/zsh') ? '/bin/zsh' : '/bin/sh');
 const olcu = (n, en, ust) => Math.min(ust, Math.max(en, Math.round(Number(n)) || en));
 
+const TTY = /^\/dev\/(?:pts\/\d+|ttys?\d+)$/;
+
 // yolla(id, { s }) çıktıyı, yolla(id, { son: kod }) kapanışı bildirir
 export function terminaller(yolla) {
   const acik = new Map();
-  const boyVer = (t) => { if (WINDOWS) t.p.boyut(t.sutun, t.satir); else if (t.tty && /^\/dev\/[\w/.-]+$/.test(t.tty)) execFile('stty', [MAC ? '-f' : '-F', t.tty, 'cols', String(t.sutun), 'rows', String(t.satir)], () => {}); };
+  const boyVer = (t) => { if (WINDOWS) t.p.boyut(t.sutun, t.satir); else if (t.tty && TTY.test(t.tty)) execFile('stty', [MAC ? '-f' : '-F', t.tty, 'cols', String(t.sutun), 'rows', String(t.satir)], () => {}); };
   const oldur = (t) => ptyKapat(t.p);
   function ac({ kok, sutun, satir }) {
     const sh = kabuk(), c = olcu(sutun, 20, 500), r = olcu(satir, 4, 300);
     const env = { ...altOrtam(sh), SHELL: sh, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'Clue', LANG: process.env.LANG || 'en_US.UTF-8', CLUE_SUTUN: String(c), CLUE_SATIR: String(r) };
     const p = ptyAc(BASLA, { kok, env, komut: [sh, '-NoLogo'], sutun: c, satir: r });
-    const id = Math.random().toString(36).slice(2, 10), cozucu = new StringDecoder('utf8');
+    const id = crypto.randomUUID().replaceAll('-', ''), cozucu = new StringDecoder('utf8');
     // n: gönderilen parça sayısı. Yeniden bağlanan sayfa, geçmişte zaten olan parçaları atlar.
     const t = { id, p, tty: null, gecmis: '', bekleyen: '', zaman: null, n: 0, sutun: c, satir: r, kok: path.basename(kok || EV) };
     const bosalt = t.bosalt = () => { clearTimeout(t.zaman); t.zaman = null; if (t.bekleyen) { yolla(id, { s: t.bekleyen, n: ++t.n }); t.bekleyen = ''; } };
     const gel = (d) => {
       let s = cozucu.write(d);
-      if (!t.tty) { const m = IZ.exec(s); if (m) { t.tty = m[1].trim(); s = s.replace(IZ, ''); if (t.sutun !== c || t.satir !== r) boyVer(t); } }
+      if (t.tty === null) { const m = IZ.exec(s); if (m) { const aday = m[1].trim(); t.tty = TTY.test(aday) ? aday : ''; s = s.replace(IZ, ''); if (t.tty && (t.sutun !== c || t.satir !== r)) boyVer(t); } }
       if (!s) return;
       t.gecmis = (t.gecmis + s).slice(-GECMIS); t.bekleyen += s;
       t.zaman ??= setTimeout(bosalt, 12);

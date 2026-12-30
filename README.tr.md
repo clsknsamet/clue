@@ -42,7 +42,7 @@ cd clue
 
 Arayüz Türkçe ve İngilizce. Sistem dilini izler, Genel bakış sayfasının sağ üstünden değişir.
 
-Kısayollar: ⌘K ara, ⌘N yeni dosya, ⌘1 genel bakış, ⌘2 harita, ⌘[ geri, ⌃⌘S kenar çubuğu, ⌥⌘C Claude, ⌃` terminal, ? kısayol listesi (yazı alanı dışında).
+Kısayollar: ⌘K komut paleti, ⌘N yeni dosya, ⌘S kaydet, ⌘1–⌘5 sayfalar (Genel bakış, Harita, Kullanım, Arka plan, Ayarlar), ⌘[/⌘] geri/ileri, ⌃⌘S kenar çubuğu, ⌥⌘C Claude, ⌃` terminal, ⌘B/⌘I/⌘E/Tab düzenleyici biçimlendirme, ? kısayol listesi (yazı alanı dışında).
 
 ## Nasıl çalışır
 
@@ -71,7 +71,7 @@ Claude bir dosyaya dokununca ip yanar, dosyanın üstünde ne yaptığı yazar:
 
 <img src="docs/map-actions.webp" width="100%" alt="Aynı an Klasik, Şirin ve Askeri stilde: ajan PLAN dosyasını okuyor, NOTES dosyasına yazıyor, OLD-IDEAS dosyasını siliyor">
 
-Kazandaki logo o an kim çalışıyorsa odur: Claude, o klasörde açtığın Gemini veya ChatGPT, birlikteyse yan yana. Klasörü haritada olmayan ajan kendi kazanını alır.
+Kazandaki logo o an kim çalışıyorsa odur: Claude, o klasörde açtığın Gemini (CLI veya Antigravity masaüstü uygulaması) ya da ChatGPT, birlikteyse yan yana. Klasörü haritada olmayan ajan kendi kazanını alır.
 
 ### Harita stilleri
 
@@ -103,6 +103,15 @@ Otomatik de olur: aracı ve sınırı seç (örneğin %99). Claude o sınıra ge
 
 ChatGPT için [Codex CLI](https://github.com/openai/codex), Gemini için Antigravity CLI (`agy`) veya [Gemini CLI](https://github.com/google-gemini/gemini-cli) kurulu ve kendi hesabınla giriş yapılmış olmalı. Google kişisel hesaplarda Gemini CLI'yi kapattı, API anahtarın veya iş hesabın yoksa Antigravity kullan. Seçtiğin dosyalar ve sohbet OpenAI'a veya Google'a gider. Bilinen anahtar biçimleri önce silinir, yine de özel bilgi var mı bak. Gizli dosyalar gönderilmez ve öteki araca bunları açmaması söylenir.
 
+## Kızıl Elma (Sürü modu)
+
+Tek bir hedef koy, 24'e kadar ajanı paralel veya sıralı olarak hedefe ulaşana kadar tur tur çalıştır.
+
+- Her ajana ayrı motor ve model seçebilirsin: Claude, Gemini (Antigravity üzerinden Gemini ve Claude modelleri dahil) veya ChatGPT (Codex).
+- Ajanlara rol verebilir, her birini ayrı Git dalında çalıştırabilir, çalışma sırasında yeni ajan ekleyip çıkarabilir veya sonraki turlar için yönlendirme notu bırakabilirsin.
+- Ajanlar ortak pano üzerinden birbirinin özetini görür (bilinen anahtar biçimleri otomatik maskelenir). Tamamlanan sürüyü aynı kadroyla tek tıkla yeniden başlatabilirsin.
+- **Limitte otomatik devir:** Bir motor çalışma sırasında limite takılırsa sürü durmaz, o ajan işi kurulu başka bir motora otomatik devredip aynı turda devam eder.
+
 ## Okuma sırası ve simgeler
 
 "Ne görüyor?" sayfasında "Baştan bilir" kartlarını sürükle veya ↑ düğmesine bas. Baştan okunan dosyaların hepsi birlikte yüklenir; sıra, Claude'a hangisini önce dikkate alacağını söyler. Sıra ajanın `.claude/rules/defter.md` dosyasına yazılır.
@@ -133,6 +142,8 @@ Claude'daki gibi iki bölüm: "Sohbet" normal sohbetler, "Code" klasörlü sohbe
 - `arkaplan.mjs`: Claude'un arka planda çalıştırdığı komutlar, `public/arkaplan.js`: Arka plan sayfası
 - `oturum.mjs`: Claude uygulamasının sohbet listesi ve arşiv, `public/sohbetler.js`: soldaki liste
 - `devir.mjs`: işi Codex'e veya Gemini'ye devretme, `public/devir.js`: kazan ve devretme penceresi
+- `suru.mjs`: Kızıl Elma / sürü orkestrasyonu ve limitte otomatik devir, `public/suru.js`: sürü sahnesi ve kurulum paneli
+- `sohbetkayit.mjs`: Clue sohbetlerinin yerel kaydı, `public/ayarlar.js`: Ayarlar sayfası
 - `public/canli.js`: canlı harita, `public/sohbet.js`: sohbet kutusu
 - `public/`: arayüz. `vendor/marked.esm.js` dışında bağımlılık yok
 

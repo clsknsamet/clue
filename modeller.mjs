@@ -1,8 +1,58 @@
-// Model listesi: adlar, sürümler ve seviyeler Claude Code'a sorulur, burada elle yazılmaz. Modele mesaj gitmez, kullanım harcamaz.
-import { baslat, altOrtam, EV } from './sistem.mjs';
+// Model listesi: adlar, sürümler ve seviyeler Claude Code ve Antigravity'ye sorulur, burada elle yazılmaz. Modele mesaj gitmez, kullanım harcamaz.
+import { execFile } from 'node:child_process';
+import { baslat, altOrtam, komutCoz, EV } from './sistem.mjs';
 
 export const SEVIYELER = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const modelGecerli = (m) => typeof m === 'string' && /^[a-z0-9][\w.:@/[\]-]{0,99}$/i.test(m);
+const bas = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+const geminiAd = (id) => id.split('-').map(bas).join(' ');
+
+// `agy models` çıktısını aile ve seviyelere ayırır: gemini-4-neon-medium -> { id: 'gemini-4-neon', ad: 'Gemini 4 Neon', seviye: [...], harita: {...} }
+export function geminiModelleriCoz(cikti) {
+  const gruplar = new Map();
+  for (const hamSatir of String(cikti || '').split('\n')) {
+    const satir = hamSatir.trim();
+    const es = /^((?:gemini|claude)-[a-z0-9._-]+)(?:\s|$)/i.exec(satir);
+    if (!es) continue;
+    const ham = es[1];
+    if (!modelGecerli(ham)) continue;
+    const sv = new RegExp(`-(${SEVIYELER.join('|')})$`, 'i').exec(ham);
+    const seviye = sv ? sv[1].toLowerCase() : null;
+    const kok = seviye ? ham.slice(0, -(seviye.length + 1)) : ham;
+    if (!gruplar.has(kok)) gruplar.set(kok, { id: kok, ad: geminiAd(kok), harita: {}, tek: null });
+    const g = gruplar.get(kok);
+    if (seviye) g.harita[seviye] = ham;
+    else g.tek = ham;
+  }
+  const modeller = [...gruplar.values()].map((g) => {
+    const seviye = SEVIYELER.filter((x) => g.harita[x]);
+    const cozum = g.harita.medium || g.harita[seviye[0]] || g.tek || g.id;
+    return { id: g.id, cozum, ad: g.ad, seviye, ...(seviye.length ? { harita: g.harita } : {}) };
+  });
+  if (!modeller.length) return null;
+  const ilk = modeller[0];
+  return { modeller, varsayilan: { model: ilk.id, seviye: ilk.seviye.includes('medium') ? 'medium' : ilk.seviye[0] || null } };
+}
+
+// Seçilen aile ve seviyeden agy'ye verilecek kesin model kimliğini bulur
+export function geminiModelSec(modeller, model, seviye) {
+  if (!modelGecerli(model)) return null;
+  const sv = SEVIYELER.includes(seviye) ? seviye : null;
+  const m = (modeller || []).find((x) => x.id === model || x.cozum === model || Object.values(x.harita || {}).includes(model));
+  if (m) return (sv && m.harita?.[sv]) || (Object.values(m.harita || {}).includes(model) ? model : m.cozum);
+  return model;
+}
+
+export function geminiModelleriSor(bin) {
+  return new Promise((ok) => {
+    let komut;
+    try { komut = komutCoz(bin, ['models']); } catch { return ok(null); }
+    const c = execFile(komut[0], komut[1], { timeout: 20e3, windowsHide: true, env: altOrtam(bin) }, (e, out) => {
+      ok(geminiModelleriCoz(out));
+    });
+    c.stdin?.end();
+  });
+}
 
 // Claude Code'a denetim soruları sorar: { ad: istek } verilir, { ad: cevap } döner. Cevap gelmezse null.
 function claudeSor(bin, istekler) {

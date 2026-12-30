@@ -72,7 +72,7 @@ export const ARACLAR = {
   codex: {
     motor: 'codex', komut: 'codex',
     // Kullanıcının Codex ayarı yüklenmez: oradaki MCP sunucuları sormadan dışarıda iş yapabilir
-    arg: ({ mod, oturum }) => ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config', '--disable', 'apps', '--disable', 'plugins', '-s', mod === 'duzenle' ? 'workspace-write' : 'read-only', ...(oturum ? ['resume', oturum] : []), '-'],
+    arg: ({ mod, oturum, model }) => ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config', '--disable', 'apps', '--disable', 'plugins', ...(model ? ['-m', model] : []), '-s', mod === 'duzenle' ? 'workspace-write' : 'read-only', ...(oturum ? ['resume', oturum] : []), '-'],
     girdi: (m) => m,
     isle(o, e) {
       const i = o.item;
@@ -94,12 +94,15 @@ export const ARACLAR = {
       if (o.event === 'init') e.oturum(o.conversation_id, o.init?.model);
       else if (s?.step_type === 'agent_response' && s.text_delta) { if (e.adim !== id) { e.adim = id; e.yeni(); } e.metin(s.text_delta); }
       else if (s?.step_type === 'tool') { if (s.state === 'ACTIVE') e.basla(id, tur(s.tool_name || ''), yolBul(s.tool_info?.parameters), s.tool_name); else e.bitir(id); }
-      else if (o.event === 'result') e.son(o.result?.status === 'SUCCESS' ? null : o.result?.error || o.result?.status || 'error');
+      else if (o.event === 'result') {
+        const u = o.result?.usage || o.usage;
+        e.son(o.result?.status === 'SUCCESS' ? null : o.result?.error || o.result?.status || 'error', u?.output_tokens || u?.candidates_token_count || undefined);
+      }
     },
   },
   gemini: {
     motor: 'gemini', komut: 'gemini', not: KABUK_YOK,
-    arg: ({ mod, oturum }) => ['-p', '', '--output-format', 'stream-json', '--skip-trust', '--approval-mode', mod === 'duzenle' ? 'auto_edit' : 'plan', ...(oturum ? ['--resume', oturum] : [])],
+    arg: ({ mod, oturum, model }) => ['-p', '', '--output-format', 'stream-json', '--skip-trust', '--approval-mode', mod === 'duzenle' ? 'auto_edit' : 'plan', ...(model ? ['--model', model] : []), ...(oturum ? ['--resume', oturum] : [])],
     girdi: (m) => m,
     isle(o, e) {
       if (o.type === 'init') e.oturum(o.session_id, o.model);

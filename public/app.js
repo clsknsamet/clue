@@ -2,13 +2,15 @@ import { cevir, LOKAL, DILLER, SECILI, DIL, MAC, dilSec, dilAdi } from './dil.js
 import { $, h, doldur, api, tost, dene, ikon, fark, ANAHTAR, ISTEMCI } from './ortak.js';
 import { duzenleyici } from './duzenleyici.js';
 import { haritaCiz } from './harita.js';
-import { canliHarita, canliOlay, calisanOlay, motorVer } from './canli.js';
+import { canliHarita, canliOlay, calisanOlay, motorVer, panelYerSifirla } from './canli.js';
 import { stil } from './stiller/index.js';
 import { stilDugmesi, stilSecici } from './stilli.js';
+import { ayarlarSayfasi } from './ayarlar.js';
 import { hareketHaritasi, hareketOlay } from './hareket.js';
 import { detayHaritasi, detayOlay } from './detay.js';
+import { suruHaritasi, suruOlay } from './suru.js';
 import { sinirGeldi, devirYenile, devirAc } from './devir.js';
-import { sohbetYap } from './sohbet.js';
+import { sohbetYap, sohbetleriKaydet } from './sohbet.js';
 import { simgeCiz, simgePenceresi } from './simge.js';
 import { kullanimSayfasi } from './kullanim.js';
 import { kurallarSayfasi } from './kurallar.js';
@@ -69,7 +71,7 @@ function adrestenOku() {
 window.addEventListener('popstate', () => { yer = adrestenOku(); ciz(); });
 function ciz() {
   sahne?.kapat(); sahne = null;
-  document.body.classList.toggle('canlisayfa', yer.sayfa === 'harita' && (!yer.g || yer.g === 'detay'));
+  document.body.classList.toggle('canlisayfa', yer.sayfa === 'harita' && (!yer.g || yer.g === 'detay' || yer.g === 'suru'));
   if (yer.sayfa === 'dosya' && !dosya(yer.p)) yer = { sayfa: 'genel' };
   if (yer.sayfa !== 'dosya') acik = null;
   yanCiz(); sohbetUst(); cubukCiz();
@@ -79,6 +81,7 @@ function ciz() {
   if (yer.sayfa === 'kurallar') return kurallarSayfasi($('#ana'), alan(yer.a), { ac, dosya, rozet, git, yolAdi: (d) => (d.alan === yer.a ? '' : alan(d.alan).ad + ' / ') + kisaAd(d) });
   if (yer.sayfa === 'kullanim') return kullanimSayfasi($('#ana'), pencere);
   if (yer.sayfa === 'arkaplan') return arkaplanSayfasi($('#ana'));
+  if (yer.sayfa === 'ayarlar') return ayarlarSayfasi($('#ana'), { panelSifirla: panelYerSifirla, temaSecici, dilSecici, kisayolAc: KOMUT.kisayol });
   genelSayfasi();
 }
 const suankiAjan = () => { if (yer.sayfa === 'dosya') { const a = dosya(yer.p)?.alan; if (a && a !== 'genel') return a; } else if (yer.a) return yer.a; return null; };
@@ -87,7 +90,7 @@ const suankiAjan = () => { if (yer.sayfa === 'dosya') { const a = dosya(yer.p)?.
 const KOMUT = {
   yan: () => { document.body.classList.toggle('yansiz'); yerel('yansiz', document.body.classList.contains('yansiz')); },
   geri: () => history.back(), ileri: () => history.forward(), ara: () => ara(), yeni: () => !$('dialog[open]') && yeniDosya(),
-  genel: () => git({ sayfa: 'genel' }), harita: () => git({ sayfa: 'harita', a: suankiAjan() || ajanlar()[0].id }),
+  genel: () => git({ sayfa: 'genel' }), harita: () => { const a = suankiAjan() || ajanlar()[0]?.id; git({ sayfa: 'harita', ...(a ? { a } : {}) }); },
   sohbet: () => { if (document.body.classList.contains('canlisayfa')) return; const kapali = $('#sohbet').classList.contains('kapali'); sohbetAc(kapali); if (kapali) panel.odak(); },
   terminal: () => terminal?.goster(), kisayol: () => !$('dialog[open]') && kisayollar(),
 };
@@ -95,13 +98,20 @@ let terminal = null;
 window.defter = (ne) => { if (ne.startsWith('dil:')) return dilDegis(ne.slice(4)); if (D && KOMUT[ne]) KOMUT[ne](); };
 function cubukCiz() {
   const canli = document.body.classList.contains('canlisayfa'), d = yer.sayfa === 'dosya' && dosya(yer.p);
-  const baslik = d ? d.rel.split('/').at(-1).replace(/\.md$/, '') : ['ajan', 'kurallar'].includes(yer.sayfa) ? alan(yer.a).ad : yer.sayfa === 'harita' ? (yer.g === 'detay' ? alan(yer.a).ad : cevir('map')) : yer.sayfa === 'kullanim' ? cevir('usage') : yer.sayfa === 'arkaplan' ? cevir('background') : cevir('overview');
+  const baslik = d ? d.rel.split('/').at(-1).replace(/\.md$/, '') : ['ajan', 'kurallar'].includes(yer.sayfa) ? alan(yer.a).ad : yer.sayfa === 'harita' ? (yer.g === 'detay' ? alan(yer.a).ad : yer.g === 'suru' ? cevir('swarm') : cevir('map')) : yer.sayfa === 'kullanim' ? cevir('usage') : yer.sayfa === 'ayarlar' ? cevir('settings') : yer.sayfa === 'arkaplan' ? cevir('background') : cevir('overview');
   const alt = d ? [alan(d.alan).ad, ...d.rel.split('/').slice(0, -1)].join(' / ') : yer.sayfa === 'ajan' ? cevir('whatItSees') : yer.sayfa === 'kurallar' ? cevir('rcCheck') : `${cevir('agentCount', { n: ajanlar().length })}, ${cevir('fileCount', { n: D.dosyalar.length })}`;
   document.title = baslik;
   window.webkit?.messageHandlers?.defter?.postMessage({ baslik, alt, dil: DIL, tema: window.tema.secili, sohbet: !canli });
   const b = (ne, ik, t, ek) => h('button' + (ne === 'yeni' ? '.itici' : ''), { title: t, 'aria-label': t, onclick: KOMUT[ne], ...ek }, ikon(ik));
   doldur($('#cubuk'), b('yan', 'yan', cevir('sidebar')), b('geri', 'geri', cevir('back')), b('ileri', 'ok', cevir('forward')), h('b', baslik), b('yeni', 'yeni', cevir('newFileShortcut')), b('ara', 'ara', cevir('searchShortcut')), b('terminal', 'terminal', cevir('terminalShortcut')), b('sohbet', 'sohbet', cevir('askClaude'), { disabled: canli }));
 }
+
+// ---------- güncelle düğmesi: Clue'nun kodu değişince yan menüde çıkar ----------
+let yeniKod = false;
+const surumBak = async () => { if (document.hidden || !D) return; const r = await api('surum').catch(() => null); if (r && r.yeni !== yeniKod) { yeniKod = r.yeni; yanCiz(); } };
+// Sunucu yeniden başlayınca sayfa kendini yeniler, bkz. dinle()
+const guncelle = dene(async () => { await acik?.sira; await sohbetleriKaydet(); await api('guncelle', {}); tost(cevir('updating')); });
+setInterval(surumBak, 5000); addEventListener('focus', surumBak);
 
 // ---------- yan menü ----------
 function yanCiz() {
@@ -128,53 +138,89 @@ function yanCiz() {
     ];
   };
   const ustu = h('div.ust',
+      yeniKod && h('button.dugme.ana.guncelle', { title: cevir('updateHint'), onclick: guncelle }, ikon('yenile'), cevir('update')),
       sat('ev', cevir('overview'), yer.sayfa === 'genel', () => git({ sayfa: 'genel' })),
-      sat('harita', cevir('map'), yer.sayfa === 'harita', KOMUT.harita),
+      sat('harita', cevir('map'), yer.sayfa === 'harita' && yer.g !== 'suru', KOMUT.harita),
+      sat('hedef', cevir('swarm'), yer.sayfa === 'harita' && yer.g === 'suru', () => { const a = suankiAjan() || ajanlar()[0]?.id; git({ sayfa: 'harita', ...(a ? { a } : {}), g: 'suru' }); }),
       sat('grafik', cevir('usage'), yer.sayfa === 'kullanim', () => git({ sayfa: 'kullanim' })),
       sat('terminal', cevir('background'), yer.sayfa === 'arkaplan', () => git({ sayfa: 'arkaplan' })),
+      sat('ayar', cevir('settings'), yer.sayfa === 'ayarlar', () => git({ sayfa: 'ayarlar' })),
     h('div.sekme.yansekme', [['dosya', cevir('files')], ['sohbet', cevir('chats')]].map(([v, t]) => h('button', { 'aria-pressed': String(yanTur === v), onclick: () => turSec(v) }, t))));
   if (yanTur === 'sohbet') { doldur(yan, ustu, sohbetListesi(ctx)); yan.scrollTop = kay; return; }
-  doldur(yan, ustu,
-    h('div.yanbas', cevir('agents')),
-    ...D.alanlar.map((a) => {
-      const l = D.dosyalar.filter((d) => d.alan === a.id && !d.hafiza), hf = D.dosyalar.filter((d) => d.alan === a.id && d.hafiza);
-      return dal(a.id, a.ad, () => [
-        a.id !== 'genel' && sat('goz', cevir('whatItSees'), yer.sayfa === 'ajan' && yer.a === a.id, () => git({ sayfa: 'ajan', a: a.id })),
-        agac(l, '', a.id, a.id),
-        hf.length > 0 && dal(a.id + '#hafiza', cevir('claudeMemory'), () => hf.map((d) => dosyaSat(d, a.id)), h('span.sayi', hf.length), '', ikon('beyin')),
-      ], h('span.sayi', l.length), '.alan', rozet(a.id), a.kok);
-    }));
+  const odakli = document.activeElement?.classList.contains('sohara') && yan.contains(document.activeElement) ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const agacKutu = h('div.yanagac');
+  const agacCiz = () => {
+    const q = kucult(yanSuzgec.trim()).split(/\s+/).filter(Boolean);
+    if (q.length) {
+      const gruplar = D.alanlar.map((a) => {
+        const eslesen = D.dosyalar.filter((d) => d.alan === a.id && q.every((w) => kucult(a.ad + ' ' + d.rel + ' ' + d.baslik).includes(w)));
+        return eslesen.length ? [h('div.yanbas.suzbas', rozet(a.id), h('span.ad', a.ad), h('span.sayi', eslesen.length)), ...eslesen.map((d) => dosyaSat(d, a.id))] : null;
+      }).filter(Boolean);
+      doldur(agacKutu, gruplar.length ? gruplar : h('p.bos', { style: 'padding:6px 8px' }, cevir('noFileMatch')));
+      return;
+    }
+    doldur(agacKutu,
+      h('div.yanbas', cevir('agents')),
+      ...D.alanlar.map((a) => {
+        const l = D.dosyalar.filter((d) => d.alan === a.id && !d.hafiza), hf = D.dosyalar.filter((d) => d.alan === a.id && d.hafiza);
+        return dal(a.id, a.ad, () => [
+          a.id !== 'genel' && sat('goz', cevir('whatItSees'), yer.sayfa === 'ajan' && yer.a === a.id, () => git({ sayfa: 'ajan', a: a.id })),
+          agac(l, '', a.id, a.id),
+          hf.length > 0 && dal(a.id + '#hafiza', cevir('claudeMemory'), () => hf.map((d) => dosyaSat(d, a.id)), h('span.sayi', hf.length), '', ikon('beyin')),
+        ], h('span.sayi', l.length), '.alan', rozet(a.id), a.kok);
+      }));
+  };
+  const suzGiris = h('input.sohara', { type: 'search', value: yanSuzgec, placeholder: cevir('filterFiles'), 'aria-label': cevir('filterFiles'), oninput: () => { yanSuzgec = suzGiris.value; agacCiz(); }, onkeydown: (e) => { if (e.key === 'Escape' && yanSuzgec) { e.stopPropagation(); yanSuzgec = ''; suzGiris.value = ''; agacCiz(); } } });
+  agacCiz();
+  doldur(yan, ustu, suzGiris, agacKutu);
+  if (odakli) { suzGiris.focus(); suzGiris.setSelectionRange(odakli[0], odakli[1]); }
   yan.scrollTop = kay;
 }
-let yanTur = yerel('yanTur') || 'dosya';
+let yanTur = yerel('yanTur') || 'dosya', yanSuzgec = '';
 const turSec = (t) => { yanTur = t; yerel('yanTur', t); yanCiz(); $('#yan').scrollTop = 0; };
 
 // ---------- genel bakış ----------
-const dilDegis = dene(async (k) => { await acik?.sira; dilSec(k); location.reload(); });
+const dilDegis = dene(async (k) => { await acik?.sira; await sohbetleriKaydet(); dilSec(k); location.reload(); });
 const dilSecici = () => h('select.dilsec', { 'aria-label': cevir('language'), onchange: (e) => dilDegis(e.target.value) }, ['', ...DILLER].map((k) => h('option', { value: k, selected: k === SECILI }, k ? dilAdi(k) : cevir('systemLanguage'))));
 const temaSecici = () => h('select.dilsec', { 'aria-label': cevir('theme'), onchange: (e) => { window.tema.sec(e.target.value); cubukCiz(); } }, [['', cevir('systemTheme')], ['light', cevir('lightTheme')], ['dark', cevir('darkTheme')]].map(([k, ad]) => h('option', { value: k, selected: k === window.tema.secili }, ad)));
 function kirikBul() { return D.dosyalar.flatMap((d) => (d.hafiza ? [] : [...new Set(d.baglar.filter((l) => l.kirik).map((l) => l.ref))].map((ref) => ({ d, ref })))); }
 const claudeaVer = (a, mesaj) => { sohbetAc(); panel.sec(a, 'duzenle'); panel.yaz(mesaj); };
 function kalem(d, sag, ek) { return h('button.kalem', { onclick: () => ac(d.yol) }, D.simgeler[d.yol] ? h('span.rozet.ozel', simge(d.yol)) : rozet(d.alan), h('div.ic_', h('span', d.rel.split('/').at(-1).replace(/\.md$/, '')), h('small.kisa', [alan(d.alan).ad, ...(d.hafiza ? [cevir('memory')] : []), ...d.rel.split('/').slice(0, -1)].join(' / '))), sag && h('span.sag', { title: sag }, sag), ek); }
+let genelSuz = '';
 function genelSayfasi() {
   const kirik = kirikBul();
   const kuralsiz = ajanlar().filter((a) => !Object.entries(D.ajanlar[a.id]).some(([p, s]) => s.d === 'bastan' && dosya(p).alan === a.id && !dosya(p).hafiza));
   const sorun = (baslik, acikla, satirlar, dugme) => satirlar.length > 0 && h('section.sorun', h('h2', baslik, h('span.adet', satirlar.length), dugme), h('p', acikla), h('div.grupk', satirlar.slice(0, 8)), satirlar.length > 8 && h('details', h('summary', cevir('moreItems', { n: satirlar.length - 8 })), h('div.grupk', satirlar.slice(8))));
   const son = [...D.dosyalar].filter((d) => !d.hafiza).sort((a, b) => b.mtime - a.mtime).slice(0, 6);
+  const listeKutu = h('div.ajanlar');
+  const ajanKart = (a) => {
+    const s = D.ajanlar[a.id], l = D.dosyalar.filter((d) => d.alan === a.id && !d.hafiza);
+    const b = l.filter((d) => s[d.yol]?.d === 'bastan'), say = { bastan: 0, gerekince: 0, habersiz: 0, gizli: 0 };
+    for (const d of l) { const x = s[d.yol]?.d; say[x === 'yol' || x === 'klasor' ? 'gerekince' : x ?? 'habersiz']++; }
+    const AD = { bastan: [cevir('countAlways'), '--ip'], gerekince: [cevir('countOnDemand'), '--claude'], habersiz: [cevir('countUnknown'), '--silik'], gizli: [cevir('countHidden'), '--kirmizi'] }, dolu = Object.entries(say).filter(([, n]) => n);
+    return h('div.ajan', h('div.kimlik', rozet(a.id, '.buyuk'), h('div', h('h2', h('button', { onclick: () => git({ sayfa: 'ajan', a: a.id }) }, a.ad)), h('p', cevir('fileCount', { n: l.length })))),
+      h('div.oran', { 'aria-hidden': 'true' }, dolu.map(([k, n]) => h('i.' + k, { style: `flex:${n}` }))),
+      h('div.olcek', dolu.map(([k, n]) => h('span', { style: `--n:var(${AD[k][1]})` }, `${n} ${AD[k][0]}`))),
+      h('div.dosyalar', b.length ? b.map((d) => h('button', { title: cevir('alwaysReadsOpen'), onclick: () => ac(d.yol) }, h('span.bastan-ad', d.rel.replace(/\.md$/, '')))) : h('p', cevir('noOwnAlways'))),
+      h('div.islem',
+        h('button.dugme', { onclick: () => git({ sayfa: 'ajan', a: a.id }) }, ikon('goz'), cevir('whatItSees')),
+        h('button.dugme', { onclick: () => { sohbetAc(); panel.sec(a.id); panel.odak(); } }, ikon('sohbet'), cevir('talk')),
+        h('span.itici'),
+        h('button.ikd', { title: cevir('dtOpen'), 'aria-label': cevir('dtOpen'), onclick: () => ctx.detay(a.id) }, ikon('dagit')),
+        h('button.ikd', { title: cevir('rcCheck'), 'aria-label': cevir('rcCheck'), onclick: () => git({ sayfa: 'kurallar', a: a.id }) }, ikon('kalkan'))));
+  };
+  const ajanlariCiz = () => {
+    const q = kucult(genelSuz.trim()).split(/\s+/).filter(Boolean);
+    const l = q.length ? ajanlar().filter((a) => q.every((w) => kucult(a.ad).includes(w))) : ajanlar();
+    doldur(listeKutu, l.length ? l.map(ajanKart) : h('p.bos', cevir('noAgentMatch')));
+  };
+  ajanlariCiz();
+  const odakli = document.activeElement?.classList.contains('ajansuz') && $('#ana').contains(document.activeElement) ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const suz = ajanlar().length > 4 && h('input.ajansuz', { type: 'search', value: genelSuz, placeholder: cevir('filterAgents'), 'aria-label': cevir('filterAgents'), oninput: (e) => { genelSuz = e.target.value; ajanlariCiz(); }, onkeydown: (e) => { if (e.key === 'Escape' && genelSuz) { e.stopPropagation(); genelSuz = ''; e.target.value = ''; ajanlariCiz(); } } });
   doldur($('#ana'), h('div.sayfa.genis',
     h('div.genelbas', h('h1.bas', cevir('overviewTitle')), h('div.genelsec', stilSecici(), temaSecici(), dilSecici())),
     h('p.alt', cevir('overviewIntroStart'), h('span.bastan-ad', cevir('overviewIntroMark')), cevir('overviewIntroEnd')),
-    h('div.ajanlar', ajanlar().map((a) => {
-      const s = D.ajanlar[a.id], l = D.dosyalar.filter((d) => d.alan === a.id && !d.hafiza);
-      const b = l.filter((d) => s[d.yol]?.d === 'bastan'), say = { bastan: 0, gerekince: 0, habersiz: 0, gizli: 0 };
-      for (const d of l) { const x = s[d.yol]?.d; say[x === 'yol' || x === 'klasor' ? 'gerekince' : x ?? 'habersiz']++; }
-      const AD = { bastan: [cevir('countAlways'), '--ip'], gerekince: [cevir('countOnDemand'), '--claude'], habersiz: [cevir('countUnknown'), '--silik'], gizli: [cevir('countHidden'), '--kirmizi'] }, dolu = Object.entries(say).filter(([, n]) => n);
-      return h('div.ajan', h('div.kimlik', rozet(a.id, '.buyuk'), h('div', h('h2', h('button', { onclick: () => git({ sayfa: 'ajan', a: a.id }) }, a.ad)), h('p', cevir('fileCount', { n: l.length })))),
-        h('div.oran', { 'aria-hidden': 'true' }, dolu.map(([k, n]) => h('i.' + k, { style: `flex:${n}` }))),
-        h('div.olcek', dolu.map(([k, n]) => h('span', { style: `--n:var(${AD[k][1]})` }, `${n} ${AD[k][0]}`))),
-        h('div.dosyalar', b.length ? b.map((d) => h('button', { title: cevir('alwaysReadsOpen'), onclick: () => ac(d.yol) }, h('span.bastan-ad', d.rel.replace(/\.md$/, '')))) : h('p', cevir('noOwnAlways'))),
-        h('div.islem', h('button.dugme', { onclick: () => git({ sayfa: 'ajan', a: a.id }) }, ikon('goz'), cevir('whatItSees')), h('button.dugme', { onclick: () => { sohbetAc(); panel.sec(a.id); panel.odak(); } }, ikon('sohbet'), cevir('talk'))));
-    })),
+    suz, listeKutu,
     sorun(cevir('noRulesTitle'), cevir('noRulesText'), kuralsiz.map((a) => h('button.kalem', { onclick: () => git({ sayfa: 'ajan', a: a.id }) }, rozet(a.id), h('div.ic_', h('span', a.ad)), ikon('ok')))),
     sorun(cevir('brokenTitle'), cevir('brokenText'), kirik.map(({ d, ref }) => kalem(d, ref)),
       kirik.length > 0 && kirik.every((k) => k.d.alan === kirik[0].d.alan) && h('button.dugme', { onclick: () => claudeaVer(kirik[0].d.alan, cevir('brokenPrompt') + kirik.map((k) => `- ${k.d.rel}: ${k.ref}`).join('\n')) }, ikon('sohbet'), cevir('giveToClaude'))),
@@ -183,6 +229,7 @@ function genelSayfasi() {
     sorun(cevir('orphanTitle'), cevir('orphanText'), D.oksuz.map((k) => h('button.kalem', { title: cevir('removeCopy'), onclick: dene(async () => { await api('kopya-sil', k); await yenile(); }) }, rozet(k.alan), h('div.ic_', h('span', k.asil.split('/').at(-1))), h('span.sag', cevir('removeCopy'))))),
     h('section.sorun', h('h2', cevir('recentTitle')), h('div.grupk', son.map((d) => kalem(d, new Date(d.mtime).toLocaleString(LOKAL, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))))),
   ));
+  if (odakli && suz) { suz.focus(); suz.setSelectionRange(odakli[0], odakli[1]); }
 }
 
 // ---------- ajan sayfası ----------
@@ -290,15 +337,15 @@ function ajanSayfasi(id) {
 // ---------- harita ----------
 let sahne = null;
 function haritaSayfasi(id) {
-  const adim = yer.g === 'adim', pc = yer.g === 'bilgisayar', dt = yer.g === 'detay', tuval = h('div.tuval' + (adim || pc || dt ? '' : '.canlit'));
+  const adim = yer.g === 'adim', pc = yer.g === 'bilgisayar', dt = yer.g === 'detay', sr = yer.g === 'suru', tuval = h('div.tuval' + (adim || pc || dt || sr ? '' : '.canlit'));
   const tur = (g, t) => h('button', { 'aria-pressed': String((yer.g || '') === g), onclick: () => git({ sayfa: 'harita', ...(id ? { a: id } : {}), ...(g ? { g } : {}) }) }, t);
   doldur($('#ana'), h('div.harita', { 'data-stil': adim ? '' : stil().id },
-    h('header', dt && h('div.dtust', h('button.dugme', { onclick: () => git({ sayfa: 'harita', a: id }) }, ikon('geri'), cevir('dtBack')), rozet(id), h('b', alan(id).ad)), !dt && h('div.sekme', tur('', cevir('live')), tur('bilgisayar', cevir('computer')), tur('adim', cevir('stepByStep'))),
-      h('p.alt', adim ? cevir('stepsHint') : dt ? cevir('dtHint') : pc ? cevir('computerHint') : cevir('liveHint')),
+    h('header', dt && h('div.dtust', h('button.dugme', { onclick: () => git({ sayfa: 'harita', a: id }) }, ikon('geri'), cevir('dtBack')), rozet(id), h('b', alan(id).ad)), !dt && h('div.sekme', tur('', cevir('live')), tur('bilgisayar', cevir('computer')), tur('adim', cevir('stepByStep')), tur('suru', cevir('swarm'))),
+      h('p.alt', adim ? cevir('stepsHint') : dt ? cevir('dtHint') : pc ? cevir('computerHint') : sr ? cevir('swarmHint') : cevir('liveHint')),
       adim && h('div.sekme', ajanlar().map((a) => h('button', { 'aria-pressed': String(a.id === id), onclick: () => git({ sayfa: 'harita', a: a.id, g: 'adim' }) }, rozet(a.id), a.ad))),
       !adim && stilDugmesi(() => git(yer, false))), tuval));
   if (adim) haritaCiz(tuval, { D, id, dosya, ac, bagla: dene((x, y) => bagla(x, y)) });
-  else sahne = dt ? detayHaritasi(tuval, ctx, id) : pc ? hareketHaritasi(tuval, ctx) : canliHarita(tuval, ctx);
+  else sahne = dt ? detayHaritasi(tuval, ctx, id) : pc ? hareketHaritasi(tuval, ctx) : sr ? suruHaritasi(tuval, ctx) : canliHarita(tuval, ctx);
 }
 async function bagla(kimden, kime) {
   const once = await api('dosya?p=' + encodeURIComponent(kimden));
@@ -311,9 +358,10 @@ async function bagla(kimden, kime) {
 
 // ---------- dosya sayfası ----------
 const bagBulucu = (d) => (ref) => d?.baglar.find((l) => l.ref === ref || l.ref.replace(/\\ /g, ' ') === ref);
+const evYolu = (p) => p.replace(/^(?:\/Users\/|\/home\/|[A-Za-z]:\/Users\/)[^/]+\//, '~/');
 function refYaz(d, hedef) {
   const a = alan(d.alan);
-  return hedef.alan === d.alan && !hedef.hafiza && !d.hafiza ? hedef.rel : hedef.yol.replace(/^\/Users\/[^/]+\//, '~/');
+  return hedef.alan === d.alan && !hedef.hafiza && !d.hafiza ? hedef.rel : evYolu(hedef.yol);
 }
 function dosyaSec(d) {
   return (q) => suz(q).filter((x) => x.yol !== d.yol).map((x) => ({ ad: x.baslik, alt: alan(x.alan).ad + ' / ' + kisaAd(x), ref: refYaz(d, x) }));
@@ -328,11 +376,11 @@ async function dosyaSayfasi(p, zorla) {
   const kayit = h('span.kayit');
   const kaydet = (m) => {
     if (m === bu.metin) return;
-    bu.metin = m; kayit.textContent = cevir('saving');
+    bu.metin = m; bu.hata = false; kayit.textContent = cevir('saving');
     bu.sira = bu.sira.then(async () => {
       if (bu.cakisma) return;
-      try { const r = await api('dosya', { p, metin: m, ozet: bu.ozet, istemci: ISTEMCI }); bu.ozet = r.ozet; if (bu.metin === m) kayit.textContent = cevir('saved'); }
-      catch (e) { kayit.textContent = cevir('notSaved'); if (e.kod === 409) cakis(e.ek); else tost(e.message); }
+      try { const r = await api('dosya', { p, metin: m, ozet: bu.ozet, istemci: ISTEMCI }); bu.ozet = r.ozet; bu.hata = false; if (bu.metin === m) kayit.textContent = cevir('saved'); }
+      catch (e) { bu.hata = true; kayit.textContent = cevir('notSaved'); if (e.kod === 409) cakis(e.ek); else tost(e.message); }
     });
   };
   const cakis = (disk) => {
@@ -342,25 +390,42 @@ async function dosyaSayfasi(p, zorla) {
       h('button.dugme', { onclick: () => { bu.cakisma = false; bu.ozet = disk.ozet; const m = bu.metin; bu.metin = null; $('#cakisma').remove(); kaydet(m); } }, cevir('keepMine'))));
   };
   const parca = d.rel.split('/');
-  const ust = h('div', { id: 'dosyaUst' });
+  const ust = h('div', { id: 'dosyaUst' }), icindekiler = h('div', { id: 'dosyaIc' });
   const govde = h('div.sayfa',
     h('div.kirinti', simgeDugme(p, parca.at(-1).replace(/\.md$/, ''), simge(p, 'dosya')), h('button', { onclick: () => (d.alan === 'genel' ? git({ sayfa: 'genel' }) : git({ sayfa: 'ajan', a: d.alan })) }, rozet(d.alan), a.ad), d.hafiza && [h('span', '/'), h('span', cevir('claudeMemory'))], parca.map((x) => [h('span', '/'), h('span', x)])),
-    ust, kap, h('div.baglar', { id: 'dosyaAlt' }));
+    ust, icindekiler, kap, h('div.baglar', { id: 'dosyaAlt' }));
   ust.className = 'cubuk';
+  const icCiz = () => {
+    const basliklar = bu.ed?.basliklar?.() || [];
+    const acikti = icindekiler.querySelector('details')?.open ?? false;
+    if (basliklar.length < 2) { icindekiler.replaceChildren(); return; }
+    icindekiler.replaceChildren(h('details.icindekiler', { open: acikti || null },
+      h('summary', cevir('outline'), h('span.adet', basliklar.length)),
+      h('nav', { 'aria-label': cevir('outline') }, basliklar.map((b) => h('button.icoge.d' + b.derinlik, { onclick: () => bu.ed?.satiraGit(b.satir) }, b.metin)))));
+  };
   const goster = () => {
     const x = dosya(p);
     bu.ed = duzenleyici({ kap, metin: bu.metin, dosya: p, bagBul: (r) => bagBulucu(dosya(p))(r), dosyaSec: dosyaSec(x), kaydet, ac });
     bu.ed.goster(bu.ham);
+    icCiz();
   };
-  bu.ustCiz = () => ust.replaceChildren(...[
-    d.alan !== 'genel' && !d.hafiza && Object.assign(durumSec(d.alan, d), { title: cevir('howShouldSee', { agent: a.ad }) }),
-    D.ajanlar[d.alan]?.[p]?.d === 'habersiz' && d.alan !== 'genel' && h('span.kayit', cevir('notMentionedAnywhere')),
-    d.alan === 'genel' && h('span.kayit', cevir('validForAll')),
-    h('span.itici'), kayit,
-    h('button.dugme', { onclick: () => ara({ yer: cevir('linkWhich'), sec: dene((x) => bagla(p, x.yol)), haric: p }) }, ikon('bag'), cevir('link')),
-    h('button.dugme', { onclick: () => gecmis(p) }, ikon('gecmis'), cevir('history')),
-    h('button.dugme', { 'aria-pressed': String(bu.ham), onclick: () => { bu.ham = !bu.ham; goster(); bu.ustCiz(); } }, ikon('kod'), cevir('rawText')),
-    !d.hafiza && h('button.dugme', { onclick: () => dosyaIslem(p) }, ikon('tasi'), cevir('moveOrDelete'))].filter(Boolean));
+  bu.icCiz = icCiz;
+  bu.kaydetSimdi = () => { bu.ed?.kaydetSimdi(); return bu.sira; };
+  bu.ustCiz = () => {
+    const x = dosya(p) || d, sinir = D.sinirlar.find((s) => s.yol === p);
+    const olcu = `${cevir('lineCount', { n: x.satir })} · ${cevir('tokenCount', { n: x.token, count: sayi(x.token) })}`;
+    ust.replaceChildren(...[
+      d.alan !== 'genel' && !d.hafiza && Object.assign(durumSec(d.alan, d), { title: cevir('howShouldSee', { agent: a.ad }) }),
+      D.ajanlar[d.alan]?.[p]?.d === 'habersiz' && d.alan !== 'genel' && h('span.kayit', cevir('notMentionedAnywhere')),
+      d.alan === 'genel' && h('span.kayit', cevir('validForAll')),
+      h('span.kayit' + (sinir ? '.asimi' : ''), { title: sinir ? cevir('linesOverLimit', { n: sinir.satir, limit: sinir.sinir }) : olcu }, olcu),
+      h('span.itici'), kayit,
+      h('button.dugme', { title: cevir('copyPath'), 'aria-label': cevir('copyPath'), onclick: () => navigator.clipboard?.writeText(evYolu(d.yol)).then(() => tost(cevir('pathCopied'))).catch(() => {}) }, ikon('kopyala')),
+      h('button.dugme', { onclick: () => ara({ yer: cevir('linkWhich'), sec: dene((y) => bagla(p, y.yol)), haric: p }) }, ikon('bag'), cevir('link')),
+      h('button.dugme', { onclick: () => gecmis(p) }, ikon('gecmis'), cevir('history')),
+      h('button.dugme', { 'aria-pressed': String(bu.ham), onclick: () => { bu.ham = !bu.ham; goster(); bu.ustCiz(); } }, ikon('kod'), cevir('rawText')),
+      !d.hafiza && h('button.dugme', { onclick: () => dosyaIslem(p) }, ikon('tasi'), cevir('moveOrDelete'))].filter(Boolean));
+  };
   doldur($('#ana'), govde);
   bu.ustCiz(); goster(); altCiz();
   if (yer.satir && !zorla) bu.ed.satiraGit(Number(yer.satir));
@@ -368,7 +433,7 @@ async function dosyaSayfasi(p, zorla) {
 function altCiz() {
   const k = $('#dosyaAlt'); if (!k || !acik) return;
   const d = dosya(acik.yol); if (!d) return;
-  acik.ustCiz();
+  acik.ustCiz(); acik.icCiz?.();
   const giden = [...new Set(d.baglar.filter((l) => l.hedef).map((l) => l.hedef))].map(dosya).filter(Boolean);
   const gelen = D.dosyalar.filter((x) => x.yol !== d.yol && x.baglar.some((l) => l.hedef === d.yol));
   const liste = (b, l, bos) => h('section', h('h2', b), l.length ? h('div.grupk', l.map((x) => h('button.kalem', { onclick: () => ac(x.yol) }, simge(x.yol, 'dosya'), h('div.ic_', h('span', x.baslik), h('small.kisa', alan(x.alan).ad + ' / ' + kisaAd(x)))))) : h('p.bos', bos));
@@ -382,12 +447,14 @@ function pencere(sinif, ...ic) {
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   document.body.append(d); d.showModal(); return d;
 }
-// Yalnız burada çalışanlar listelenir: bazıları Mac uygulamasının menüsünden gelir, terminal Windows'ta yok
+// Yalnız burada çalışanlar listelenir: terminal Windows'ta yok
 function kisayollar() {
-  const uyg = document.documentElement.classList.contains('mac'), k = MAC ? '⌘' : 'Ctrl', ctrl = MAC ? '⌃' : 'Ctrl';
-  const l = [[cevir('macSearch'), [k, 'K']], [cevir('newFile'), [k, 'N']], uyg && [cevir('overview'), [k, '1']], uyg && [cevir('map'), [k, '2']], [cevir('back'), [k, '[']], [cevir('forward'), [k, ']']],
-    uyg && [cevir('sidebar'), [ctrl, k, 'S']], uyg && [cevir('askClaude'), ['⌥', k, 'C']], !/Win/.test(navigator.platform) && [cevir('macTerminal'), [ctrl, '`']], [cevir('shortcuts'), ['?']]].filter(Boolean);
-  const w = pencere('.kisayol', h('div.ic', h('h2', cevir('shortcuts')), h('dl', l.map(([ad, tus]) => h('div', h('dt', ad), h('dd', tus.map((t) => h('kbd', t)))))), h('div.alt_', h('button.dugme', { onclick: () => w.close() }, cevir('close')))));
+  const k = MAC ? '⌘' : 'Ctrl', ctrl = MAC ? '⌃' : 'Ctrl', alt = MAC ? '⌥' : 'Alt';
+  const l = [[cevir('macSearch'), [k, 'K']], [cevir('newFile'), [k, 'N']], [cevir('save'), [k, 'S']], [cevir('overview'), [k, '1']], [cevir('map'), [k, '2']], [cevir('usage'), [k, '3']], [cevir('background'), [k, '4']], [cevir('settings'), [k, '5']], [cevir('back'), [k, '[']], [cevir('forward'), [k, ']']],
+    [cevir('sidebar'), MAC ? [ctrl, k, 'S'] : [k, 'Shift', 'S']], [cevir('askClaude'), [alt, k, 'C']], !/Win/.test(navigator.platform) && [cevir('macTerminal'), [ctrl, '`']], [cevir('shortcuts'), ['?']]].filter(Boolean);
+  const ed = [[cevir('fmtBold'), [k, 'B']], [cevir('fmtItalic'), [k, 'I']], [cevir('fmtCode'), [k, 'E']], [cevir('fmtIndent'), ['Tab', '⇧Tab']]];
+  const satir = ([ad, tus]) => h('div', h('dt', ad), h('dd', tus.map((t) => h('kbd', t))));
+  const w = pencere('.kisayol', h('div.ic', h('h2', cevir('shortcuts')), h('dl', l.map(satir)), h('h3', cevir('shortcutsEditor')), h('dl', ed.map(satir)), h('div.alt_', h('button.dugme', { onclick: () => w.close() }, cevir('close')))));
   w.setAttribute('aria-label', cevir('shortcuts'));
 }
 const kucult = (s) => s.toLocaleLowerCase(LOKAL);
@@ -399,21 +466,53 @@ function suz(q) {
     return [s.filter((x) => ad.includes(x)).length * 4 + (d.alan === burada ? 2 : 0) + (D.ajanlar[d.alan]?.[d.yol]?.d === 'bastan' ? 1 : 0) - (d.hafiza ? 3 : 0), d];
   }).filter(Boolean).sort((a, b) => b[0] - a[0] || b[1].mtime - a[1].mtime).map((x) => x[1]);
 }
-function ara({ yer: yt = cevir('searchPlaceholder'), sec = (d) => ac(d.yol), haric } = {}) {
+function ara({ yer: yt, sec, haric } = {}) {
   if ($('dialog.ara')) return;
-  const liste = h('div.liste'), giris = h('input.giris', { placeholder: yt, 'aria-label': yt });
+  const genel = !sec, tut = sec || ((d) => ac(d.yol)), yerMetni = yt || cevir(genel ? 'searchEverything' : 'searchPlaceholder');
+  const liste = h('div.liste'), giris = h('input.giris', { placeholder: yerMetni, 'aria-label': yerMetni });
   const w = pencere('.ara', h('div.girisk', ikon('ara'), giris), liste);
+  const k = MAC ? '⌘' : 'Ctrl', ctrl = MAC ? '⌃' : 'Ctrl', alt = MAC ? '⌥' : 'Alt';
+  const eylemler = genel ? [
+    { ad: cevir('overview'), alt: cevir('palettePage'), ik: () => ikon('ev'), tus: [k, '1'], calis: KOMUT.genel },
+    { ad: cevir('map'), alt: cevir('palettePage'), ik: () => ikon('harita'), tus: [k, '2'], calis: KOMUT.harita },
+    { ad: cevir('swarm'), alt: `${cevir('map')} · ${cevir('palettePage')}`, ik: () => ikon('hedef'), calis: () => { const a = suankiAjan() || ajanlar()[0]?.id; git({ sayfa: 'harita', ...(a ? { a } : {}), g: 'suru' }); } },
+    { ad: cevir('computer'), alt: `${cevir('map')} · ${cevir('palettePage')}`, ik: () => ikon('bilgisayar'), calis: () => { const a = suankiAjan() || ajanlar()[0]?.id; git({ sayfa: 'harita', ...(a ? { a } : {}), g: 'bilgisayar' }); } },
+    { ad: cevir('usage'), alt: cevir('palettePage'), ik: () => ikon('grafik'), tus: [k, '3'], calis: () => git({ sayfa: 'kullanim' }) },
+    { ad: cevir('background'), alt: cevir('palettePage'), ik: () => ikon('terminal'), tus: [k, '4'], calis: () => git({ sayfa: 'arkaplan' }) },
+    { ad: cevir('settings'), alt: cevir('palettePage'), ik: () => ikon('ayar'), tus: [k, '5'], calis: () => git({ sayfa: 'ayarlar' }) },
+    ...ajanlar().map((a) => ({ ad: a.ad, alt: cevir('whatItSees'), ik: () => rozet(a.id), calis: () => git({ sayfa: 'ajan', a: a.id }) })),
+    { ad: cevir('newFile'), alt: cevir('paletteAction'), ik: () => ikon('yeni'), tus: [k, 'N'], calis: () => yeniDosya() },
+    yer.sayfa === 'dosya' && acik && { ad: cevir('copyPath'), alt: cevir('paletteAction'), ik: () => ikon('kopyala'), calis: () => navigator.clipboard?.writeText(evYolu(acik.yol)).then(() => tost(cevir('pathCopied'))).catch(() => {}) },
+    yer.sayfa === 'dosya' && acik && { ad: cevir('history'), alt: cevir('paletteAction'), ik: () => ikon('gecmis'), calis: () => gecmis(acik.yol) },
+    { ad: cevir('sidebar'), alt: cevir('paletteAction'), ik: () => ikon('yan'), tus: MAC ? [ctrl, k, 'S'] : [k, 'Shift', 'S'], calis: KOMUT.yan },
+    { ad: cevir('askClaude'), alt: cevir('paletteAction'), ik: () => ikon('sohbet'), tus: [alt, k, 'C'], calis: KOMUT.sohbet },
+    !/Win/.test(navigator.platform) && { ad: cevir('macTerminal'), alt: cevir('paletteAction'), ik: () => ikon('terminal'), tus: [ctrl, '`'], calis: KOMUT.terminal },
+    { ad: cevir('shortcuts'), alt: cevir('paletteAction'), ik: () => ikon('kod'), tus: ['?'], calis: () => kisayollar() },
+  ].filter(Boolean) : [];
   let ogeler = [], n = 0, tur = 0;
   const yak = () => [...liste.children].forEach((x, i) => { x.classList.toggle('on_', i === n); if (i === n) x.scrollIntoView({ block: 'nearest' }); });
-  const bas = (i) => { const o = ogeler[i]; if (!o) return; w.close(); sec(o.d); };
-  const goster = () => { liste.replaceChildren(...(ogeler.length ? ogeler.map((o, i) => h('button', { onclick: () => bas(i) }, D.simgeler[o.d.yol] ? h('span.rozet.ozel', simge(o.d.yol)) : rozet(o.d.alan), h('div.ic_', h('span', o.d.baslik), h('small.kisa', alan(o.d.alan).ad + ' / ' + kisaAd(o.d) + (o.satir ? ': ' + o.satir : ''))))) : [h('p.bos', { style: 'padding:8px 12px' }, cevir('noFileMatch'))])); yak(); };
+  const bas = (i) => { const o = ogeler[i]; if (!o) return; w.close(); o.calis ? o.calis() : tut(o.d); };
+  const goster = () => {
+    liste.replaceChildren(...(ogeler.length ? ogeler.map((o, i) => (o.calis
+      ? h('button', { onclick: () => bas(i) }, h('span.araik', o.ik()), h('div.ic_', h('span', o.ad), h('small.kisa', o.alt)), o.tus && h('span.aratus', o.tus.map((t) => h('kbd', t))))
+      : h('button', { onclick: () => bas(i) }, D.simgeler[o.d.yol] ? h('span.rozet.ozel', simge(o.d.yol)) : rozet(o.d.alan), h('div.ic_', h('span', o.d.baslik), h('small.kisa', alan(o.d.alan).ad + ' / ' + kisaAd(o.d) + (o.satir ? ': ' + o.satir : ''))))))
+      : [h('p.bos', { style: 'padding:8px 12px' }, cevir('noFileMatch'))]));
+    yak();
+  };
   const calis = async () => {
-    const q = giris.value.trim(), t = ++tur; n = 0;
-    ogeler = suz(q).filter((d) => d.yol !== haric).slice(0, 12).map((d) => ({ d })); goster();
+    const q = giris.value.trim(), t = ++tur, s = kucult(q).split(/\s+/).filter(Boolean); n = 0;
+    const komut = genel ? (s.length
+      ? eylemler.filter((x) => { const tam = kucult(x.ad + ' ' + x.alt); return s.every((w) => tam.includes(w)); }).slice(0, 6)
+      : eylemler.slice(0, 6)) : [];
+    const dosyalar = suz(q).filter((d) => d.yol !== haric).slice(0, genel && !q ? 8 : 12).map((d) => ({ d }));
+    ogeler = q ? [...komut, ...dosyalar] : [...dosyalar, ...komut];
+    goster();
     if (q.length < 2) return;
-    const s = await api('ara?q=' + encodeURIComponent(q)).catch(() => []);
+    const r = await api('ara?q=' + encodeURIComponent(q)).catch(() => []);
     if (t !== tur) return;
-    const v = new Set(ogeler.map((o) => o.d.yol)); ogeler.push(...s.filter((x) => !v.has(x.yol) && x.yol !== haric && dosya(x.yol)).map((x) => ({ d: dosya(x.yol), satir: x.satir }))); goster();
+    const v = new Set(ogeler.filter((o) => o.d).map((o) => o.d.yol));
+    ogeler.push(...r.filter((x) => !v.has(x.yol) && x.yol !== haric && dosya(x.yol)).map((x) => ({ d: dosya(x.yol), satir: x.satir })));
+    goster();
   };
   giris.addEventListener('input', calis);
   giris.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { n = Math.min(n + 1, ogeler.length - 1); yak(); e.preventDefault(); } else if (e.key === 'ArrowUp') { n = Math.max(n - 1, 0); yak(); e.preventDefault(); } else if (e.key === 'Enter') { e.preventDefault(); bas(n); } });
@@ -469,6 +568,7 @@ function dinle() {
   e.onmessage = dene(async (m) => {
     const o = JSON.parse(m.data);
     if (o.t === 'canli') { hareketOlay(o); detayOlay(o); return canliOlay(o, ctx); }
+    if (o.t === 'suru') return suruOlay(o);
     if (o.t === 'calisan') { calisanOlay(o); return detayOlay(o); }
     if (o.t === 'terminal') return terminal?.olay(o);
     if (o.t === 'sohbetler') return sohbetYenile();
@@ -492,12 +592,21 @@ function dinle() {
   };
 }
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && D) { e.preventDefault(); return KOMUT.terminal(); }
-  if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && D && !e.target.closest?.('input,textarea,select,[contenteditable],#terminal')) { e.preventDefault(); return KOMUT.kisayol(); }
-  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || !D) return;
-  const k = e.key.toLowerCase();
+  if (!D) return;
+  if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote') { e.preventDefault(); return KOMUT.terminal(); }
+  if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input,textarea,select,[contenteditable],#terminal')) { e.preventDefault(); return KOMUT.kisayol(); }
+  const k = e.key.toLowerCase(), modal = !!$('dialog[open]');
+  if (!modal && ((MAC && e.metaKey && e.ctrlKey && !e.altKey && !e.shiftKey) || (!MAC && e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey)) && e.code === 'KeyS') { e.preventDefault(); return KOMUT.yan(); }
+  if (!modal && ((MAC && e.metaKey && e.altKey && !e.ctrlKey) || (!MAC && e.ctrlKey && e.altKey && !e.metaKey)) && !e.shiftKey && e.code === 'KeyC') { e.preventDefault(); return KOMUT.sohbet(); }
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+  if (!MAC && e.target.closest?.('#terminal')) return;
   if (k === 'k') { e.preventDefault(); ara(); } else if (k === 'n') { e.preventDefault(); KOMUT.yeni(); }
+  else if (modal) return;
+  else if (k === 's' && yer.sayfa === 'dosya' && acik) { e.preventDefault(); Promise.resolve(acik.kaydetSimdi?.()).then(() => { if (!acik?.cakisma && !acik?.hata) tost(cevir('saved')); }); }
   else if (k === '[') { e.preventDefault(); history.back(); } else if (k === ']') { e.preventDefault(); history.forward(); }
+  else if (k === '1') { e.preventDefault(); KOMUT.genel(); } else if (k === '2') { e.preventDefault(); KOMUT.harita(); }
+  else if (k === '3') { e.preventDefault(); git({ sayfa: 'kullanim' }); } else if (k === '4') { e.preventDefault(); git({ sayfa: 'arkaplan' }); }
+  else if (k === '5') { e.preventDefault(); git({ sayfa: 'ayarlar' }); }
 });
 
 try {

@@ -28,6 +28,7 @@ public static class Clue
     [DllImport("kernel32")] static extern void ClosePseudoConsole(IntPtr k);
     [DllImport("kernel32", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr l, int adet, int bayrak, ref IntPtr boy);
     [DllImport("kernel32", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr l, int bayrak, IntPtr ne, IntPtr deger, IntPtr boy, IntPtr x, IntPtr y);
+    [DllImport("kernel32")] static extern void DeleteProcThreadAttributeList(IntPtr l);
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessW(string ad, StringBuilder komut, IntPtr a, IntPtr b, bool miras, int bayrak, IntPtr ortam, string klasor, ref BASLANGIC s, out ACILAN p);
     [DllImport("kernel32")] static extern int WaitForSingleObject(IntPtr h, int ms);
     [DllImport("kernel32")] static extern bool GetExitCodeProcess(IntPtr h, out int kod);
@@ -53,8 +54,20 @@ public static class Clue
         var boy = IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref boy);
         // Kendi girdi ve çıktımız borudur. Boş tutamaç verilmezse program konsola değil ona yazar.
         var s = new BASLANGIC(); s.boy = Marshal.SizeOf(typeof(BASLANGIC)); s.bayrak = 0x100; s.ozellik = Marshal.AllocHGlobal(boy);
-        Dene(InitializeProcThreadAttributeList(s.ozellik, 1, 0, ref boy)); Dene(UpdateProcThreadAttribute(s.ozellik, 0, new IntPtr(0x20016), konsol, new IntPtr(IntPtr.Size), IntPtr.Zero, IntPtr.Zero));
-        ACILAN p; Dene(CreateProcessW(null, new StringBuilder(Encoding.UTF8.GetString(ilk, 4, ilk.Length - 4)), IntPtr.Zero, IntPtr.Zero, false, 0x80000, IntPtr.Zero, null, ref s, out p));
+        bool init = false;
+        ACILAN p;
+        try
+        {
+            Dene(InitializeProcThreadAttributeList(s.ozellik, 1, 0, ref boy));
+            init = true;
+            Dene(UpdateProcThreadAttribute(s.ozellik, 0, new IntPtr(0x20016), konsol, new IntPtr(IntPtr.Size), IntPtr.Zero, IntPtr.Zero));
+            Dene(CreateProcessW(null, new StringBuilder(Encoding.UTF8.GetString(ilk, 4, ilk.Length - 4)), IntPtr.Zero, IntPtr.Zero, false, 0x80000, IntPtr.Zero, null, ref s, out p));
+        }
+        finally
+        {
+            if (init) DeleteProcThreadAttributeList(s.ozellik);
+            Marshal.FreeHGlobal(s.ozellik);
+        }
         CloseHandle(p.kol); gOku.Dispose(); cYaz.Dispose();
 
         var kilit = new object(); var acik = true;

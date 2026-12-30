@@ -26,7 +26,7 @@ export function conpty(komut, { cwd, env, sutun, satir }) {
 }
 
 // ---------- açık ajanlar ----------
-// [{ pid, ust, klasor, komut: [program, ...] }]. Yardımcı ilk soruda açılır, bir süre sorulmazsa kapanır.
+// [{ pid, ust, basla, klasor, komut: [program, ...] }]. Klasör ve komut yalnız ajanlarda ve onları açabilen programlarda olur. Yardımcı ilk soruda açılır, bir süre sorulmazsa kapanır.
 let y = null, cevapsiz = 0;   // hiç cevap vermeden kapanan yardımcılar: PowerShell'i kısıtlı bir bilgisayarda her bakışta yeniden denenmez
 const BOS = 20e3, SINIR = 15e3, DENEME = 3;
 function islemYardimcisi() {
@@ -34,12 +34,17 @@ function islemYardimcisi() {
   const bitti = () => { if (!x.cevap && !x.kapandi) cevapsiz++; x.kapandi = true; if (y === x) y = null; clearTimeout(x.zaman); for (const ok of x.bekleyen.splice(0)) ok([]); };
   c.stdin.on('error', () => {}); c.on('error', bitti); c.on('close', bitti);
   c.stdout.setEncoding('utf8');
-  c.stdout.on('data', (d) => { x.kalan += d; const l = x.kalan.split('.\n'); x.kalan = l.pop(); if (l.length) { x.cevap = true; cevapsiz = 0; } for (const s of l) x.bekleyen.shift()?.(s.split('\n').filter(Boolean).map(coz)); });   // satırlar base64, içlerinde nokta olmaz
+  c.stdout.on('data', (d) => { x.kalan += d; const l = x.kalan.split('.\n'); x.kalan = l.pop(); if (l.length) { x.cevap = true; cevapsiz = 0; } for (const s of l) x.bekleyen.shift()?.(ustDuzelt(s.split('\n').filter(Boolean).map(coz))); });   // satırlar base64, içlerinde nokta olmaz
   for (const h of [c, c.stdin, c.stdout]) h.unref();   // Node'u açık tutmaz
   return x;
 }
 const metin = (s) => Buffer.from(s, 'base64').toString('utf8');
-const coz = (s) => { const [pid, ust, klasor, komut] = s.split('\t'); return { pid: +pid, ust: +ust, klasor: duz(metin(klasor)).replace(/(?<!:)\/$/, ''), komut: metin(komut).split('\0') }; };
+const coz = (s) => { const [pid, ust, basla, klasor, komut] = s.split('\t'), x = { pid: +pid, ust: +ust, basla: +basla }; return komut === undefined ? x : { ...x, klasor: duz(metin(klasor)).replace(/(?<!:)\/$/, ''), komut: metin(komut).split('\0') }; };
+// Windows kapanan işlemin numarasını yeniden verir: kendinden sonra başlamış bir işlem üst işlem olamaz
+export function ustDuzelt(l) {
+  const b = new Map(l.map((x) => [x.pid, x.basla]));
+  return l.map((x) => (x.basla && b.get(x.ust) > x.basla ? { ...x, ust: 0 } : x));
+}
 export function acikIslemler() {
   if (!y && cevapsiz >= DENEME) return Promise.resolve([]);
   const x = y ??= islemYardimcisi(); clearTimeout(x.zaman);

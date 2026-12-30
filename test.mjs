@@ -19,7 +19,8 @@ import { kurallaraBol, kuralListesi, tekrarlar, altKapsam, cevapCoz, soru } from
 import { kullanimDefteri, ozetle, maliyet, hookAdi, etki } from './kullanim.mjs';
 import { calisanlar } from './araclar.mjs';
 import { ARACLAR, gizle, kullanim, pencere, sinirOku, sinirDolu } from './devir.mjs';
-import { dagit, islemCoz, kimCalisiyor, yazilanDosyalar, baslatan, claudeMu } from './calisan.mjs';
+import { dagit, islemCoz, kimCalisiyor, yazilanDosyalar, baslatan, claudeMu, claudeMuWin } from './calisan.mjs';
+import { ustDuzelt } from './win.mjs';
 
 const T = duz(fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'defter-'))));   // native: Windows'un kısa adını da açar (RUNNER~1)
 const y = (p, m) => { fs.mkdirSync(path.dirname(path.join(T, p)), { recursive: true }); fs.writeFileSync(path.join(T, p), m); return path.join(T, p); };
@@ -659,6 +660,26 @@ test('Windows\'ta çalışan ajan klasörüyle ve modeliyle bulunur, istek metni
     const r = await kimCalisiyor([{ id: 'A', kok, slug: 'a' }], ['a']);
     assert.deepEqual(r.alanlar, { A: { motorlar: [{ motor: 'gemini', durum: 'calisiyor', model: 'gemini-4-neon' }], arka: 1 } }); assert.ok(!JSON.stringify(r).includes('gizli'));
   } finally { c.kill(); }
+});
+test('Windows\'ta Claude Code tanınır, Claude masaüstü uygulaması sayılmaz', () => {
+  const c = (...l) => claudeMuWin(l);
+  for (const l of [['claude'], ['claude.exe', '-p', 'x'], ['C:\\Users\\a b\\.local\\bin\\claude.exe'], ['C:\\Users\\x\\AppData\\Roaming\\Claude\\claude-code\\2.1.358\\ab\\claude.exe'], ['C:\\Program Files\\nodejs\\node.exe', 'C:\\x\\node_modules\\@anthropic-ai\\claude-code\\cli.js', '-p']]) assert.equal(c(...l), true, l[0]);
+  for (const l of [['C:\\Program Files\\WindowsApps\\Claude_20.1_x64__p\\app\\claude.exe'], ['C:\\Users\\x\\AppData\\Local\\AnthropicClaude\\app-1.0.1\\claude.exe'], ['claude.exe', '--type=renderer'], ['node.exe', 'C:\\x\\claude\\gemini.js'], ['node.exe'], ['gemini.exe', 'claude']]) assert.equal(c(...l), false, l.join(' '));
+});
+test('Windows\'ta numarası yeniden kullanılan işlem üst işlem sayılmaz', () => {
+  // 5'i başlatan kapanmış, numarasını (4) sonradan açılan bir Claude almış
+  assert.deepEqual(ustDuzelt([{ pid: 4, ust: 1, basla: 900 }, { pid: 5, ust: 4, basla: 500 }, { pid: 6, ust: 5, basla: 500 }, { pid: 7, ust: 3, basla: 600 }]).map((x) => x.ust), [1, 0, 5, 3]);
+});
+test('Windows\'ta Claude\'un geçici klasörde başlattığı Gemini, o Claude\'un ajanında görünür', { skip: !WINDOWS }, async () => {
+  const kok = path.join(T, 'sahip ajan'), gecici = path.join(T, 'gecici is'), betik = y('gecici is/gemini.js', 'setInterval(()=>{},1000)'), claude = path.join(T, 'sahip bin/claude.exe');
+  for (const p of [kok, path.dirname(claude)]) fs.mkdirSync(p, { recursive: true }); fs.copyFileSync(process.execPath, claude);
+  // Claude komutu bir kabukla açar: arada başka bir işlem durur
+  const ana = y('sahip bin/ana.js', "require('child_process').spawn('cmd.exe',['/d','/c','node','gemini.js','-p','gizli'],{cwd:process.argv[2],stdio:'ignore',env:{...process.env,Path:process.argv[3]+';'+(process.env.Path||process.env.PATH)}});setInterval(()=>{},1000)");
+  const c = spawn(claude, [ana, path.dirname(betik), path.dirname(process.execPath)], { cwd: kok, stdio: 'ignore' }), al = [{ id: 'A', kok, slug: 'a' }];
+  try {
+    let r; for (const son = Date.now() + 15000; Date.now() < son;) { r = (await kimCalisiyor(al, [])).disarda.filter((x) => ['sahip ajan', 'gecici is'].includes(x.klasor)); if (r.length) break; await new Promise((ok) => setTimeout(ok, 100)); }
+    assert.deepEqual(r, [{ motor: 'gemini', durum: 'calisiyor', model: null, alan: 'A', klasor: 'sahip ajan' }]); assert.ok(fs.existsSync(gecici));
+  } finally { spawnSync('taskkill', ['/pid', String(c.pid), '/t', '/f']); }
 });
 test('dışarıda açılan Gemini ayrı ajandır, Clue\'nun başlattığı klasörün kazanında kalır', () => {
   const al = [{ id: 'A', kok: '/yok/a', slug: '-yok-a' }], m = (klasor, ek) => ({ motor: 'gemini', durum: 'calisiyor', model: null, bizim: false, klasor, ...ek });

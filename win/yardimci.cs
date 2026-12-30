@@ -92,12 +92,13 @@ public static class Clue
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref ISLEM p);
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref ISLEM p);
     [DllImport("kernel32")] static extern IntPtr OpenProcess(int hak, bool miras, int pid);
+    [DllImport("kernel32")] static extern bool GetProcessTimes(IntPtr h, out long basla, out long bitis, out long cekirdek, out long kullanici);
     [DllImport("kernel32")] static extern bool ReadProcessMemory(IntPtr h, IntPtr yer, byte[] b, IntPtr boy, IntPtr okunan);
     [DllImport("ntdll")] static extern int NtQueryInformationProcess(IntPtr h, int ne, IntPtr b, int boy, out int gereken);
     [DllImport("shell32", CharSet = CharSet.Unicode)] static extern IntPtr CommandLineToArgvW(string s, out int adet);
     [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
 
-    static readonly HashSet<string> ADLAR = new HashSet<string>(new[] { "node.exe", "bun.exe", "codex.exe", "agy.exe", "gemini.exe" }, StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> ADLAR = new HashSet<string>(new[] { "node.exe", "bun.exe", "codex.exe", "agy.exe", "gemini.exe", "claude.exe" }, StringComparer.OrdinalIgnoreCase);
 
     static byte[] Oku(IntPtr h, long yer, int boy)
     {
@@ -140,16 +141,21 @@ public static class Clue
         while (Console.In.ReadLine() != null)
         {
             var cikti = new StringBuilder(); var liste = CreateToolhelp32Snapshot(2, 0); var p = new ISLEM(); p.boy = Marshal.SizeOf(typeof(ISLEM));
-            for (var var_ = Process32FirstW(liste, ref p); var_; var_ = Process32NextW(liste, ref p))
+            var hepsi = new Dictionary<int, ISLEM>(); for (var var_ = Process32FirstW(liste, ref p); var_; var_ = Process32NextW(liste, ref p)) hepsi[p.pid] = p;
+            // Yalnız adı listede olanlar ve onları başlatanlar yazılır: numara, üst işlem, başlama anı (ms). Klasör ve komut yalnız listedekilerden okunur.
+            var gerek = new HashSet<int>(); foreach (var x in hepsi.Values) if (ADLAR.Contains(x.ad)) for (var q = x; gerek.Add(q.pid) && hepsi.TryGetValue(q.ust, out q); ) { }
+            foreach (var pid in gerek)
             {
-                if (!ADLAR.Contains(p.ad)) continue;
-                var h = OpenProcess(0x1010, false, p.pid); if (h == IntPtr.Zero) continue;   // yalnız bilgi sorma ve okuma hakkı
-                try
+                p = hepsi[pid]; var bizde = ADLAR.Contains(p.ad); var h = OpenProcess(bizde ? 0x1010 : 0x1000, false, pid);   // yalnız bilgi sorma, listedekilerde bir de okuma hakkı
+                long basla = 0, _; if (h != IntPtr.Zero && !GetProcessTimes(h, out basla, out _, out _, out _)) basla = 0;
+                cikti.Append(pid).Append('\t').Append(p.ust).Append('\t').Append(basla / 10000);
+                if (h != IntPtr.Zero) try
                 {
-                    var k = Komut(h); var yer = k == null ? null : Klasor(h); if (yer == null) continue;
-                    cikti.Append(p.pid).Append('\t').Append(p.ust).Append('\t').Append(Kodla(yer)).Append('\t').Append(Kodla(string.Join("\0", k))).Append('\n');
+                    var k = bizde ? Komut(h) : null; var yer = k == null ? null : Klasor(h);
+                    if (yer != null) cikti.Append('\t').Append(Kodla(yer)).Append('\t').Append(Kodla(string.Join("\0", k)));
                 }
                 finally { CloseHandle(h); }
+                cikti.Append('\n');
             }
             CloseHandle(liste); Console.Out.Write(cikti.Append(".\n").ToString()); Console.Out.Flush();
         }

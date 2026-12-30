@@ -25,6 +25,12 @@ function islemTani(pid, ust, l) {
 // Bir işlemi başlatan en yakın Claude. ata: pid -> { ust, claude }. Claude, Gemini'yi geçici bir klasörde başlatabilir, o zaman yerini Claude'unki söyler.
 const CLAUDE = /^(?:\S*\/)?(?:(?:node|bun)\s+)?(?:\/(?:(?! -).)*\/)?claude(?:\.exe)?(?=\s|$)/;
 export const claudeMu = (komut) => CLAUDE.test(komut);
+// Windows'ta masaüstü uygulamasının programı da claude.exe'dir, Claude Code'dan yeriyle ayrılır
+export function claudeMuWin([p, ...arg]) {
+  const kucuk = (s = '') => s.replace(/\\/g, '/').toLowerCase(), yol = kucuk(p), ad = yol.split('/').at(-1);
+  if (/^(node|bun)(\.exe)?$/.test(ad)) return /\/claude-code\/cli\.m?js$/.test(kucuk(arg[0]));
+  return /^claude(\.exe)?$/.test(ad) && !/\/(windowsapps|anthropicclaude)\//.test(yol) && !arg.some((x) => x.startsWith('--type='));
+}
 export function baslatan(pid, ata) {
   for (let p = ata.get(pid)?.ust, n = 0; p > 1 && n < 40; p = ata.get(p)?.ust, n++) if (ata.get(p)?.claude) return p;
   return null;
@@ -44,9 +50,9 @@ async function klasorler(pidler) {
 }
 async function motorlar() {
   const win = WINDOWS && await acikIslemler(), satirlar = win ? [] : (await kos('ps', ['-axo', 'pid=,ppid=,command='])).split('\n');
-  const l = (win ? win.map((x) => islemTani(x.pid, x.ust, x.komut)) : satirlar.map(islemCoz)).filter(Boolean), hepsi = new Set(l.map((x) => x.pid));
+  const l = (win ? win.map((x) => x.komut && islemTani(x.pid, x.ust, x.komut)) : satirlar.map(islemCoz)).filter(Boolean), hepsi = new Set(l.map((x) => x.pid));
   const kok = l.filter((x) => !hepsi.has(x.ust)); if (!kok.length) return [];
-  const ata = new Map(satirlar.flatMap((s) => { const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(s); return m ? [[+m[1], { ust: +m[2], claude: claudeMu(m[3]) }]] : []; }));
+  const ata = new Map(win ? win.map((x) => [x.pid, { ust: x.ust, claude: !!x.komut && claudeMuWin(x.komut) }]) : satirlar.flatMap((s) => { const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(s); return m ? [[+m[1], { ust: +m[2], claude: claudeMu(m[3]) }]] : []; }));
   for (const x of kok) x.claude = baslatan(x.pid, ata);
   const yer = win ? new Map(win.map((x) => [x.pid, x.klasor])) : await klasorler([...new Set(kok.flatMap((x) => (x.claude ? [x.pid, x.claude] : [x.pid])))]);   // `codex` kendini ikinci kez başlatır, bir kez sayılır
   return kok.flatMap(({ pid, ust, motor, durum, model, claude }) => (yer.has(pid) ? [{ motor, durum, model, bizim: ust === process.pid, klasor: yer.get(pid), sahip: yer.get(claude) || null }] : []));

@@ -96,6 +96,23 @@ test('baştan, gizli ve geri alma ayar dosyasını bozmaz', async () => {
   for (const p of [A, GENELK]) { await api('gorunurluk', { alan: 'Ajan Bir', p, durum: 'gerekince' }); assert.notEqual(await hal(p), 'bastan'); await api('gorunurluk', { alan: 'Ajan Bir', p, durum: 'bastan' }); assert.equal(await hal(p), 'bastan'); }
   assert.deepEqual(JSON.parse(oku(AYAR)), once);
 });
+test('görünürlük değişirken yerel proje kancaları korunur', async () => {
+  const ham = oku(AYAR), rehber = path.join(T, REHBER);
+  const eski = fs.existsSync(rehber) ? oku(REHBER) : null;
+  const hooks = { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'python context.py', timeout: 20 }] }] };
+  const ayar = { ...JSON.parse(ham), hooks };
+  try {
+    y(AYAR, JSON.stringify(ayar));
+    for (const durum of ['gizli', 'bastan', 'gerekince']) {
+      assert.equal((await api('gorunurluk', { alan: 'Ajan Bir', p: YALNIZ, durum })).kod, 200);
+      assert.deepEqual(JSON.parse(oku(AYAR)).hooks, hooks);
+    }
+    assert.deepEqual(JSON.parse(oku(AYAR)), ayar);
+  } finally {
+    y(AYAR, ham);
+    if (eski === null) fs.rmSync(rehber, { force: true }); else y(REHBER, eski);
+  }
+});
 test('okuma sırası yazılır, değişikliği izler, kaldırılınca iz kalmaz', async () => {
   const sira = async () => (await api('durum')).j.sira['Ajan Bir'], once = await sira();
   assert.ok(!(await api('durum')).j.siraVar.length);

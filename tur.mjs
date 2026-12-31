@@ -1,9 +1,17 @@
 import { createHash } from 'node:crypto';
 import { modelGecerli } from './modeller.mjs';
 
+const HATA_ESIGI = 3;
+const KABUKLAR = new Set(['Bash', 'PowerShell']);
+
+// Bazı sağlayıcılar aynı modelin adına bölge, tarih veya bağlam boyutu ekler.
 function modelAdi(ad) {
-  return ad.toLowerCase().replace(/\[1m\]$/, '').replace(/^.*[./]anthropic\./, '')
-    .replace(/-v\d+(:\d+)?$/, '').replace(/[-@]\d{8}$/, '').replace(/-latest$/, '');
+  return ad.toLowerCase()
+    .replace(/\[1m\]$/, '')
+    .replace(/^(?:.*[./])?anthropic\./, '')
+    .replace(/-v\d+(:\d+)?$/, '')
+    .replace(/[-@]\d{8}$/, '')
+    .replace(/-latest$/, '');
 }
 
 function ayniModel(a, b) {
@@ -14,12 +22,18 @@ function ayniModel(a, b) {
 
 // Bir istek boyunca yalnızca ilk ad farkını göster. Sunucudaki modeli doğrulayamayız.
 function modelIzle(secilen, bildir) {
-  let once, kaynak, gosterildi = false;
+  let once, kaynak, izlemeBitti = false;
   function kaydet(ad, yeniKaynak) {
-    if (gosterildi || !modelGecerli(ad) || /^(default|best|opusplan|unknown)$/i.test(ad)) return;
+    if (izlemeBitti || !modelGecerli(ad)) return;
+    // opusplan, planlama ve uygulama için farklı modeller kullanır.
+    if (ad.toLowerCase() === 'opusplan') {
+      izlemeBitti = true;
+      return;
+    }
+    if (/^(default|best|unknown)$/i.test(ad)) return;
     if (once && !ayniModel(once, ad)) {
       bildir({ t: 'uyari', neden: 'model', once, sonra: ad, kaynak, yeniKaynak });
-      gosterildi = true;
+      izlemeBitti = true;
     }
     once = ad;
     kaynak = yeniKaynak;
@@ -28,44 +42,55 @@ function modelIzle(secilen, bildir) {
   return kaydet;
 }
 
-// Komutun kendisini saklama. Uyarıya komut, özet veya çıktı ekleme.
+// Aynı metin farklı kabuklarda farklı komutlar olabilir. Yalnızca bellekte karşılaştır.
+function komutIzi(arac) {
+  const komut = arac.input?.command;
+  if (!KABUKLAR.has(arac.name) || typeof komut !== 'string' || !komut.trim()) return null;
+  return createHash('sha256').update(arac.name).update('\0').update(komut).digest('hex');
+}
+
 function tekrarIzle(bildir) {
-  const gorulen = new Set(), bekleyen = new Set();
-  let aday = null, son = null, tekrar = 0;
+  const gorulen = new Set();
+  const bekleyen = new Set();
+  let aktifKomut = null;
+  let sonHataliKomut = null;
+  let hataSayisi = 0;
 
-  function baslat(b) {
-    if (!b.id || gorulen.has(b.id)) return;
-    gorulen.add(b.id);
-    bekleyen.add(b.id);
-    const komut = b.input?.command;
-    // Paralel işler ve araya giren düzenlemeler önceki diziyi keser.
-    if (bekleyen.size > 1 || !['Bash', 'PowerShell'].includes(b.name) || typeof komut !== 'string' || !komut.trim()) {
-      aday = son = null;
-      return;
-    }
-    aday = createHash('sha256').update(b.name).update('\0').update(komut).digest('hex');
+  function sifirla() {
+    aktifKomut = null;
+    sonHataliKomut = null;
+    hataSayisi = 0;
   }
 
-  function bitir(b) {
-    if (!bekleyen.delete(b.tool_use_id) || !aday) return;
-    if (b.is_error === true) {
-      tekrar = aday === son ? tekrar + 1 : 1;
-      son = aday;
-      if (tekrar === 3) bildir({ t: 'uyari', neden: 'tekrar' });
-    } else son = null;
-    aday = null;
+  function baslat(arac) {
+    if (!arac.id || gorulen.has(arac.id)) return;
+    gorulen.add(arac.id);
+    bekleyen.add(arac.id);
+
+    // Eşzamanlı çağrıları sıralı deneme sayma. Araya başka araç girerse de baştan say.
+    if (bekleyen.size > 1) return sifirla();
+    aktifKomut = komutIzi(arac);
+    if (!aktifKomut) sifirla();
   }
 
-  // Claude, Clue'da reddedilen bir isteği de hatalı araç sonucu olarak bildirir.
-  function izinReddedildi() {
-    aday = son = null;
+  function bitir(sonuc) {
+    if (!bekleyen.delete(sonuc.tool_use_id) || !aktifKomut) return;
+    if (sonuc.is_error !== true) return sifirla();
+
+    hataSayisi = aktifKomut === sonHataliKomut ? hataSayisi + 1 : 1;
+    sonHataliKomut = aktifKomut;
+    aktifKomut = null;
+    if (hataSayisi === HATA_ESIGI) bildir({ t: 'uyari', neden: 'tekrar' });
   }
 
-  return { baslat, bitir, izinReddedildi };
+  // Claude, izin reddini de hatalı sonuç olarak bildirebilir.
+  return { baslat, bitir, izinReddedildi: sifirla };
 }
 
 export function turIzle(secilen, bildir) {
-  const model = modelIzle(secilen, bildir), tekrar = tekrarIzle(bildir);
+  const model = modelIzle(secilen, bildir);
+  const tekrar = tekrarIzle(bildir);
+
   function izle(o) {
     if (o.parent_tool_use_id) return;
     if (o.type === 'system' && o.subtype === 'init') model(o.model, 'oturum');

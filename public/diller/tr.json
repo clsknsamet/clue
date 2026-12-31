@@ -7,7 +7,7 @@
   "selectedModelMismatch": "Kullanılan model seçtiğinizden farklı olabilir",
   "possibleRetryLoop": "Olası tekrar döngüsü",
   "modelEvidence": "Bildirilen adlar sunucuda hangi modelin çalıştığını doğrulamaz.",
-  "retryEvidence": "Aynı komut art arda üç kez hatayla sonuçlandı. Tekrar denemeden önce hatayı kontrol et.",
+  "retryEvidence": "Aynı komut art arda üç kez hatayla sonuçlandı. Tekrar denemeden önce hatayı kontrol edin.",
   "dismissTurnNotice": "Kapat",
   "serverDown": "Uygulamanın sunucusu kapalı. Clue'yu kapatıp yeniden aç.",
   "requestFailed": "İstek başarısız.",

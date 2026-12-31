@@ -1,0 +1,35 @@
+version: 2.1
+jobs:
+  mac-arm64:
+    macos:
+      xcode: "27.2"
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Test Clue on Apple Silicon with Node.js 22
+          no_output_timeout: 5m
+          command: |
+            set -euo pipefail
+            sw_vers
+            uname -m
+            test "$(uname -m)" = arm64
+            tmp="$(mktemp -d)"
+            archive=node-v22.24.0-darwin-arm64.tar.gz
+            (
+              cd "$tmp"
+              curl -fsSL --retry 2 "https://nodejs.org/dist/v22.24.0/$archive" -o "$archive"
+              echo "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b  $archive" | shasum -a 256 -c -
+              tar -xzf "$archive"
+            )
+            export PATH="$tmp/node-v22.24.0-darwin-arm64/bin:$PATH"
+            node --version
+            npm --version
+            npm test
+workflows:
+  check-mac:
+    jobs:
+      - mac-arm64:
+          filters:
+            branches:
+              only: ci/apple-silicon

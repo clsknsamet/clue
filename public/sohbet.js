@@ -54,7 +54,8 @@ async function gorselHazirla(f) {
 
 // Canlı uyarılar sohbet geçmişine veya devir metnine eklenmez.
 export function turUyarisi(x, secilen) {
-  const modelBasligi = secilen || x.kaynak === 'secim' ? 'selectedModelMismatch' : 'reportedModelChange';
+  const acikSecim = secilen && !/^(default|best|unknown|opusplan)$/i.test(secilen);
+  const modelBasligi = acikSecim || x.kaynak === 'secim' ? 'selectedModelMismatch' : 'reportedModelChange';
   const kaynak = { secim: 'modelSelected', oturum: 'modelSession', yanit: 'modelReply', onceki: 'modelPreviousReply' };
   const bilgi = (k, ad) => h('div', h('span', cevir(kaynak[k])), h('code', ad));
   const model = x.neden === 'model';

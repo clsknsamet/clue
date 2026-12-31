@@ -383,12 +383,14 @@ test('devir: sohbet ve baştan okunan dosyalar gider, gizli dosya ve anahtar git
 // Sahte Claude: terminalde ve ekransız modda gerçek Claude Code'un verdiği yanıtları verir
 const claudeYaz = (govde) => { if (WINDOWS) y('bin/claude.cmd', '@ECHO off\r\n"%_prog%"  "%dp0%\\claude.js" %*\r\n'); fs.chmodSync(y('bin/claude' + (WINDOWS ? '.js' : ''), `#!/usr/bin/env node\nconst fs=require('fs'),T=${JSON.stringify(T)},arg=process.argv.slice(2);\n${govde}`), 0o755); };
 const komutOlayi = (id, command = 'npm test', name = 'Bash') => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input: { command } }] } });
-const sonuc = (id, hata = true) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: hata }] } });
+const sonuc = (id, hata = true, content = '') => ({
+  type: 'user',
+  message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: hata, content }] },
+});
 
 test('aynı komutun üçüncü hatasında tek uyarı gelir, komut ve çıktı uyarıya girmez', async () => {
   const olaylar = [{ type: 'system', subtype: 'init', model: 'claude-sonnet-4', session_id: CLI }];
-  for (const id of ['a', 'b', 'c', 'd']) olaylar.push(komutOlayi(id, 'echo SAMPLE_VALUE'), sonuc(id));
-  olaylar[2].message.content[0].content = 'SAMPLE_OUTPUT';
+  for (const id of ['a', 'b', 'c', 'd']) olaylar.push(komutOlayi(id, 'echo SAMPLE_VALUE'), sonuc(id, true, 'SAMPLE_OUTPUT'));
   olaylar.push({ type: 'result', is_error: false });
   claudeYaz('for (const o of ' + JSON.stringify(olaylar) + ') console.log(JSON.stringify(o));');
   const akis = await sohbetEt({ mesaj: 'test', model: 'opus' });
@@ -402,10 +404,16 @@ test('aynı komutun üçüncü hatasında tek uyarı gelir, komut ve çıktı uy
 test('boş, uzun, paralel veya yinelenen kayıtlar yanlış döngü uyarısı vermez', () => {
   const uyarilar = [], izle = turIzle(null, x => uyarilar.push(x));
   izle({});
-  for (let i = 0; i < 90; i++) { izle(komutOlayi(String(i))); izle(sonuc(String(i), i % 3 !== 2)); }
+  for (let i = 0; i < 90; i++) {
+    izle(komutOlayi(String(i)));
+    izle(sonuc(String(i), i % 3 !== 2));
+  }
   for (const id of ['a', 'b', 'c']) izle(komutOlayi(id));
   for (const id of ['a', 'b', 'c']) izle(sonuc(id));
-  for (const id of ['d', 'd', 'd', 'e', 'f']) { izle(komutOlayi(id, id === 'f' ? 'npm run build' : 'npm test')); izle(sonuc(id)); }
+  for (const id of ['d', 'd', 'd', 'e', 'f']) {
+    izle(komutOlayi(id, id === 'f' ? 'npm run build' : 'npm test'));
+    izle(sonuc(id));
+  }
   assert.deepEqual(uyarilar, []);
 });
 
@@ -436,6 +444,28 @@ test('kısa model adının sürüme açılması ve varsayılan seçim uyarı ür
     const izle = turIzle(secim, () => assert.fail('beklenmeyen model uyarısı'));
     izle({ type: 'system', subtype: 'init', model: 'claude-fable-5-2' });
     izle({ type: 'assistant', message: { model: 'claude-fable-5-2@20260101' } });
+  }
+});
+
+test('opusplan model geçişi beklenir, komut hataları yine izlenir', () => {
+  for (const secim of ['opusplan', 'default']) {
+    const uyarilar = [], izle = turIzle(secim, x => uyarilar.push(x));
+    izle({ type: 'system', subtype: 'init', model: secim === 'default' ? 'opusplan' : 'claude-opus-4' });
+    for (const model of ['claude-opus-4', 'claude-sonnet-4']) {
+      izle({ type: 'assistant', message: { model, content: [] } });
+    }
+    for (const id of ['a', 'b', 'c']) {
+      izle(komutOlayi(id));
+      izle(sonuc(id));
+    }
+    assert.deepEqual(uyarilar, [{ t: 'uyari', neden: 'tekrar' }]);
+  }
+});
+
+test('sağlayıcının bölge ve tarih ekleri aynı model için uyarı üretmez', () => {
+  const izle = turIzle('claude-opus-4', () => assert.fail('beklenmeyen model uyarısı'));
+  for (const model of ['anthropic.claude-opus-4-20250514-v1:0', 'us.anthropic.claude-opus-4-20250514-v1:0']) {
+    izle({ type: 'assistant', message: { model, content: [] } });
   }
 });
 

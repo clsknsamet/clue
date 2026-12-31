@@ -1,4 +1,13 @@
 {
+  "modelSelected": "Seçilen",
+  "modelSession": "Oturum başlangıcı",
+  "modelPreviousReply": "Önceki yanıtta bildirilen",
+  "modelReply": "Yanıtta bildirilen",
+  "reportedModelChange": "Model adları farklı",
+  "possibleRetryLoop": "Olası tekrar döngüsü",
+  "modelEvidence": "Bildirilen adlar sunucuda hangi modelin çalıştığını doğrulamaz.",
+  "retryEvidence": "Aynı komut art arda üç kez hatayla sonuçlandı. Tekrar denemeden önce hatayı kontrol et.",
+  "dismissTurnNotice": "Kapat",
   "serverDown": "Uygulamanın sunucusu kapalı. Clue'yu kapatıp yeniden aç.",
   "requestFailed": "İstek başarısız.",
   "memoryPrefix": "Hafıza/",

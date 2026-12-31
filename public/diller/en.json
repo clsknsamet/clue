@@ -1,4 +1,13 @@
 {
+  "modelSelected": "Selected",
+  "modelSession": "Session started with",
+  "modelPreviousReply": "Previous reply reported",
+  "modelReply": "Reply reported",
+  "reportedModelChange": "Model labels differ",
+  "possibleRetryLoop": "Possible retry loop",
+  "modelEvidence": "Reported names cannot verify which model ran on the server.",
+  "retryEvidence": "The same command returned an error three times in a row. Check the error before retrying.",
+  "dismissTurnNotice": "Dismiss",
   "serverDown": "Clue's server is not running. Quit Clue and open it again.",
   "requestFailed": "The request failed.",
   "memoryPrefix": "Memory/",

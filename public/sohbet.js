@@ -53,12 +53,13 @@ async function gorselHazirla(f) {
 }
 
 // Canlı uyarılar sohbet geçmişine veya devir metnine eklenmez.
-export function turUyarisi(x) {
+export function turUyarisi(x, secilen) {
+  const modelBasligi = secilen || x.kaynak === 'secim' ? 'selectedModelMismatch' : 'reportedModelChange';
   const kaynak = { secim: 'modelSelected', oturum: 'modelSession', yanit: 'modelReply', onceki: 'modelPreviousReply' };
   const bilgi = (k, ad) => h('div', h('span', cevir(kaynak[k])), h('code', ad));
   const model = x.neden === 'model';
   const kutu = h('aside.turuyari', { role: 'status' },
-    h('strong', cevir(model ? 'reportedModelChange' : 'possibleRetryLoop')),
+    h('strong', cevir(model ? modelBasligi : 'possibleRetryLoop')),
     model && bilgi(x.kaynak === 'yanit' ? 'onceki' : x.kaynak, x.once),
     model && bilgi(x.yeniKaynak, x.sonra),
     h('p', cevir(model ? 'modelEvidence' : 'retryEvidence')),
@@ -464,7 +465,7 @@ export function sohbetYap(kap, ctx, { sabit = null, oturum = null, baslik = '', 
           if (kayit !== buKayit) break dis;
           if (x.t === 'id') S.id = x.id;
           else if (x.t === 'uyari') {
-            const uyari = turUyarisi(x);
+            const uyari = turUyarisi(x, gModel);
             if (bekle.parentNode === akis) bekle.before(uyari); else akis.append(uyari);
             asagi();
           }

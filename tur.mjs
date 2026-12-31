@@ -56,12 +56,17 @@ function tekrarIzle(bildir) {
     aday = null;
   }
 
-  return { baslat, bitir };
+  // Claude, Clue'da reddedilen bir isteği de hatalı araç sonucu olarak bildirir.
+  function izinReddedildi() {
+    aday = son = null;
+  }
+
+  return { baslat, bitir, izinReddedildi };
 }
 
 export function turIzle(secilen, bildir) {
   const model = modelIzle(secilen, bildir), tekrar = tekrarIzle(bildir);
-  return (o) => {
+  function izle(o) {
     if (o.parent_tool_use_id) return;
     if (o.type === 'system' && o.subtype === 'init') model(o.model, 'oturum');
     if (o.type === 'assistant') model(o.message?.model, 'yanit');
@@ -70,5 +75,7 @@ export function turIzle(secilen, bildir) {
       if (o.type === 'assistant' && b?.type === 'tool_use') tekrar.baslat(b);
       if (o.type === 'user' && b?.type === 'tool_result') tekrar.bitir(b);
     }
-  };
+  }
+  izle.izinReddedildi = tekrar.izinReddedildi;
+  return izle;
 }

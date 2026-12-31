@@ -388,6 +388,7 @@ const sonuc = (id, hata = true) => ({ type: 'user', message: { content: [{ type:
 test('aynı komutun üçüncü hatasında tek uyarı gelir, komut ve çıktı uyarıya girmez', async () => {
   const olaylar = [{ type: 'system', subtype: 'init', model: 'claude-sonnet-4', session_id: CLI }];
   for (const id of ['a', 'b', 'c', 'd']) olaylar.push(komutOlayi(id, 'echo SAMPLE_VALUE'), sonuc(id));
+  olaylar[2].message.content[0].content = 'SAMPLE_OUTPUT';
   olaylar.push({ type: 'result', is_error: false });
   claudeYaz('for (const o of ' + JSON.stringify(olaylar) + ') console.log(JSON.stringify(o));');
   const akis = await sohbetEt({ mesaj: 'test', model: 'opus' });
@@ -395,7 +396,7 @@ test('aynı komutun üçüncü hatasında tek uyarı gelir, komut ve çıktı uy
     { t: 'uyari', neden: 'model', once: 'opus', sonra: 'claude-sonnet-4', kaynak: 'secim', yeniKaynak: 'oturum' },
     { t: 'uyari', neden: 'tekrar' },
   ]);
-  assert.equal(JSON.stringify(akis).includes('SAMPLE_VALUE'), false);
+  assert.doesNotMatch(JSON.stringify(akis), /SAMPLE_VALUE|SAMPLE_OUTPUT/);
 });
 
 test('boş, uzun, paralel veya yinelenen kayıtlar yanlış döngü uyarısı vermez', () => {
@@ -418,6 +419,16 @@ test('araya giren düzenleme sayacı sıfırlar, PowerShell de izlenir', () => {
   izle(komutOlayi('e', 'npm test', 'PowerShell'));
   izle(sonuc('e'));
   assert.deepEqual(uyarilar, [{ t: 'uyari', neden: 'tekrar' }]);
+});
+
+test('Clue içinde reddedilen komut hata dizisini keser, sonraki hatalar yine sayılır', () => {
+  const uyarilar = [], izle = turIzle(null, x => uyarilar.push(x));
+  for (const id of ['a', 'b', 'ret', 'c', 'd', 'e']) {
+    izle(komutOlayi(id));
+    if (id === 'ret') izle.izinReddedildi();
+    izle(sonuc(id));
+    assert.equal(uyarilar.length, id === 'e' ? 1 : 0);
+  }
 });
 
 test('kısa model adının sürüme açılması ve varsayılan seçim uyarı üretmez', () => {

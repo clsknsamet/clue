@@ -564,6 +564,7 @@ function claudeKos({ a, g, mesaj, mod, yolla, is, son, oto, devret }) {
   const yanitla = (r) => { if (is.surec?.stdin?.writable) is.surec.stdin.write(JSON.stringify({ type: 'control_response', response: r }) + '\n'); };
   is.izin = (no, evet) => {
     const girdi = izinler.get(no); if (!girdi) return; izinler.delete(no);
+    if (!evet) izle.izinReddedildi();
     yanitla({ subtype: 'success', request_id: no, response: evet ? { behavior: 'allow', updatedInput: girdi } : { behavior: 'deny', message: 'The user declined this in Clue.' } });
   };
   const girdi = duzenle ? JSON.stringify({ type: 'user', message: { role: 'user', content: mesaj }, parent_tool_use_id: null, session_id: '' }) + '\n' : mesaj;
